@@ -1,0 +1,60 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const {inventoryCutoff,attachInventoryBalances} = require('../src/services/stock-reconciliation');
+const {bindSql} = require('../src/db/sql-bind');
+const root = path.join(__dirname,'..');
+const source = fs.readFileSync(path.join(root,'src/services/inventory.js'),'utf8');
+let items=[{id:1,name:'Dimsum',unit:'pcs',current_stock:20,minimum_stock:100,target_stock:300,active:1},
+  {id:2,name:'Saus',unit:'g',current_stock:1,minimum_stock:1000,target_stock:2000,active:1}];
+let movements=[], audit=[], depth=0, failMovement=false;
+const copy=v=>JSON.parse(JSON.stringify(v));
+const db={transaction(fn){return ()=>{const saved=copy({items,movements,audit});depth++;try{return fn();}catch(e){({items,movements,audit}=saved);throw e;}finally{depth--;}};},
+ prepare(sql){return {get(id){assert.match(sql,/FOR UPDATE/);assert.ok(depth>0);return items.find(i=>i.id===id);},
+ run(...args){assert.ok(depth>0);if(sql.startsWith('UPDATE inventory_items')){items.find(i=>i.id===args[1]).current_stock=args[0];return {changes:1};}if(sql.startsWith('INSERT INTO stock_movements')){if(failMovement)throw Error('ledger unavailable');movements.push(copy(args[0]));return {changes:1};}throw Error(sql);},
+ all(){assert.match(sql,/ORDER BY CASE WHEN current_stock < 0 THEN 0 ELSE 1 END/);return items.filter(i=>i.active&&(i.current_stock<0||i.current_stock<=i.minimum_stock)).sort((a,b)=>Number(a.current_stock>=0)-Number(b.current_stock>=0)||(a.current_stock-a.minimum_stock)-(b.current_stock-b.minimum_stock));}};}};
+const moduleObj={exports:{}};
+vm.runInNewContext(source,{module:moduleObj,exports:moduleObj.exports,require:name=>name==='../db'?{db}:name==='./audit'?{logAudit:x=>audit.push(x)}:(()=>{throw Error(name)})(),console});
+const {applyStockChange,suggestedRestock}=moduleObj.exports;
+const change=(qty,type='SALE',allowNegative=true)=>applyStockChange({inventoryItemId:1,type,quantity:qty,actorId:2,allowNegative});
+assert.equal(change(-18).after,2);
+assert.equal(change(-12).after,-10);
+assert.equal(change(-6).after,-16);
+assert.equal(suggestedRestock()[0].id,1,'minus precedes positive item with much bigger shortage');
+assert.equal(suggestedRestock()[0].suggested_purchase,316);
+assert.equal(change(8,'PURCHASE',false).after,-8,'partial restock must reduce the deficit');
+assert.equal(change(92,'PURCHASE',true).after,84);
+assert.equal(change(6,'RETURN').after,90);
+assert.deepEqual(movements.map(m=>[m.before_stock,m.after_stock]),[[20,2],[2,-10],[-10,-16],[-16,-8],[-8,84],[84,90]]);
+assert.equal(audit.length,2);
+failMovement=true;assert.throws(()=>change(-100),/ledger unavailable/);assert.equal(items[0].current_stock,90);assert.equal(movements.length,6);
+failMovement=false;
+assert.throws(()=>change(-100,'ADJUSTMENT',false),/tidak mencukupi/);assert.equal(items[0].current_stock,90);
+assert.equal(change(-95,'SALE',false).after,-5,'SALE must permit deficit even if caller passes false');
+assert.equal(change(200,'PURCHASE',false).after,195,'restock offsets negative balance');
+
+const now=new Date('2026-11-15T12:00:00+07:00');
+const closed={attendance_id:1,date:'2026-11-14',check_in:'13:30',check_out:'22:00:00',shared_attendance_count:1,categories:{dimsum:{system_remaining:85},ekado:{system_remaining:10},lumpia:{system_remaining:2}}};
+const live={...closed,attendance_id:2,date:'2026-11-15',check_in:'10:00:00',check_out:null};
+const shared={...closed,attendance_id:3,shared_attendance_count:2};
+const midnight={...closed,attendance_id:4,check_out:'00:10:00'};
+const unknown={...closed,attendance_id:5,unresolved_sales:['POS:TRX-1']};
+assert.deepEqual(inventoryCutoff(closed,now),{cutoff:'2026-11-14T15:00:00.000Z',live:false});
+assert.deepEqual(inventoryCutoff(midnight,now),{cutoff:'2026-11-14T17:10:00.000Z',live:false});
+assert.deepEqual(inventoryCutoff(live,now),{cutoff:'2026-11-15T05:00:00.000Z',live:true});
+assert.equal(inventoryCutoff({...closed,check_out:null},now).cutoff,'2026-11-14T16:59:59.000Z');
+const ledger=[{material:'dimsum',at:'2026-11-14T14:00:00Z',after:185},{material:'dimsum',at:'2026-11-14T16:00:00Z',after:178},{material:'dimsum',at:'2026-11-15T04:00:00Z',after:50},{material:'ekado',at:'2026-11-14T14:00:00Z',after:-5}];
+const reportDb={prepare(sql){assert.match(sql,/sm\.created_at::timestamptz <= c\.cutoff/);assert.match(sql,/CASE WHEN c\.live THEN i\.current_stock ELSE history\.after_stock END/);assert.doesNotMatch(sql,/\b(?:INSERT|UPDATE|DELETE)\b/i);return {all(json){assert.match(bindSql(sql,[json]).sql,/jsonb_to_recordset\(\$1::jsonb\)/);return JSON.parse(json).flatMap(c=>['dimsum','ekado','lumpia'].map(material=>({attendance_id:c.attendance_id,material,total_stock:c.live?({dimsum:50,ekado:-5,lumpia:27}[material]):ledger.filter(m=>m.material===material&&new Date(m.at)<=new Date(c.cutoff)).at(-1)?.after??null})));}};}};
+const [a,b,c,d,e]=attachInventoryBalances(reportDb,[closed,live,shared,midnight,unknown],now);
+assert.equal(a.categories.dimsum.total_stock,185);assert.equal(a.categories.dimsum.estimated_reserve,100);
+assert.equal(a.categories.ekado.total_stock,-5);assert.equal(a.categories.lumpia.total_stock,null);assert.equal(a.categories.lumpia.estimated_reserve,null);
+assert.equal(b.categories.dimsum.total_stock,50);assert.equal(b.inventory_basis,'CURRENT');
+assert.equal(c.categories.dimsum.total_stock,185);assert.equal(c.categories.dimsum.estimated_reserve,null);
+assert.equal(d.categories.dimsum.total_stock,178);assert.equal(e.categories.dimsum.estimated_reserve,null);
+assert.equal(closed.categories.dimsum.total_stock,undefined,'read only');
+const html=fs.readFileSync(path.join(root,'public/admin.html'),'utf8');const route=fs.readFileSync(path.join(root,'src/routes/admin.js'),'utf8');
+assert.match(html,/<th>Total Stock<\/th><th>Estimasi Stok Cadangan<\/th>/);assert.match(html,/Stok minus/);
+assert.match(route,/attachInventoryBalances\(db, getShiftMaterialReconciliation\(db, from, to\)\)/);assert.match(route,/key: 'estimated_reserve'/);
+console.log('PASS negative-stock balances, partial restock, ledger rollback, priority, WIB historical cutoff, current and unknown balances, reserve/shift guards, report & Excel columns.');

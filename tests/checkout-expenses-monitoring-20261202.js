@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict');const fs=require('node:fs');
+const get=file=>fs.readFileSync(require('node:path').join(__dirname,'..',file),'utf8');
+const staff=get('public/staff.html'), attendance=get('src/services/attendance.js'), routes=get('src/routes/attendance.js'), location=get('src/routes/location.js'), admin=get('public/admin.html');
+assert.match(staff,/checkoutExpenseRows/);assert.match(staff,/addCheckoutExpenseRow/);
+assert.match(staff,/materialCounts, expenses \}/);assert.match(routes,/checkOut\(\{ employeeId, actorId: req.session.userId, lat, lng, photo, note, materialCounts, expenses \}\)/);
+assert.match(attendance,/validateCheckoutExpenses/);assert.match(attendance,/db\.transaction\(\(\) => \{/);assert.match(attendance,/FOR UPDATE/);assert.match(attendance,/INSERT INTO utilities/);assert.match(attendance,/NON_PAYROLL/);
+assert.match(location,/\/admin\/push-diagnostics/);assert.match(location,/\/admin\/test-push/);assert.match(location,/WHERE user_id=\? AND endpoint=\?/);
+assert.match(admin,/testLocationPush/);assert.match(admin,/refreshLocationPushDiagnostics/);
+console.log('PASS: checkout expense UI + transactional Utilities + admin monitoring push diagnostics/test');
