@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "framework": "express",
+  "crons": [
+    {
+      "path": "/api/internal/maintenance",
+      "schedule": "0 0 * * *"
+    }
+  ],
+  "functions": {
+    "src/server.js": {
+      "includeFiles": "{node_modules/pdfkit/js/standard-fonts/**,src/**}"
+    }
+  }
+}

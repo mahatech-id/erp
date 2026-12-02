@@ -1,0 +1,35 @@
+{
+  "name": "mahadimsum",
+  "version": "2.0.0-alpha.2",
+  "description": "MAHADIMSUM POS using Supabase PostgreSQL",
+  "main": "index.js",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "seed": "node seed/seed.js",
+    "test": "node tests/source-module-closure.js && node tests/owner-sales-cash.js && node tests/pos-negative-stock-checkout.js && node tests/material-report-recovery.js && node tests/db-returning-42703.js && node tests/route-exports-real.js && node tests/server-router-recovery.js && node tests/payroll-cash-dedup-reports.js && node tests/security-advisor-hardening.js && node tests/rls-finance-payroll-tables.js && node tests/profit-sharing-bulk-upload.js && node tests/audit-friendly-navigation.js && node tests/payroll-external-salary-refund.js && node tests/payroll-weekly-allowance-slip.js && node tests/payroll-weekly-netpay-october.js && node tests/payroll-manual-adjustments-october.js && node tests/payroll-tunjangan-overcredit-regression.js && node tests/payroll-remove-historical-archive-card.js && node tests/admin-attendance-navigation-resilience.js && node tests/admin-attendance-combined-filters.js && node tests/profit-sharing-historical-september.js && node tests/payroll-utilities-final-ledger.js && node tests/utilities-edit-api.js && node tests/utilities-edit-visible.js && node tests/payroll-cancel-utilities-edit.js && node tests/payroll-actions-regression.js && node tests/pos-unique-shift-reconciliation.js && node tests/late-postclosing-pos-reconciliation.js && node tests/material-reconciliation-sql-injected.js && node tests/dashboard-bulk-dimsum-pcs.js && node tests/payment-status-unification.js && node tests/static-checks.js && node tests/payroll-credited-hours-and-payslip.js && node tests/payslip-pdf-safety.js && node tests/payslip-layout-unified-utilities.js && node tests/pdfkit-runtime-fonts.js && node tests/overtime-policy.js && node tests/attendance-ot-auto-recompute.js && node tests/transaction-detail-all-types.js && node tests/modern-ui.js && node tests/date-range-picker.js && node tests/bulk-transaction-date-and-mobile.js && node tests/bulk-order-and-password-toggle.js && node tests/manual-number-and-navigation.js && node tests/vercel-migration.js && node tests/pg-ssl-config.js && node tests/mobile-nav-no-scroll-and-readme.js && node tests/transaction-stock-policy.js && node tests/addon-portion-scaling.js && node tests/report-addon-reconciliation.js && node tests/attendance-material-reconciliation.js && node tests/attendance-admin-material-correction.js && node tests/material-row-status.js && node tests/backdated-manual-reconciliation.js && node tests/bulk-merchant-revenue.js && node tests/bulk-reconciliation-and-adjustment.js && node tests/transaction-history-utilities-filters.js && node tests/attendance-note-single-input.js && node tests/report-single-adjustment.js && node tests/report-pg-placeholder-fix.js && node tests/historical-bulk-addon-hpp.js && node tests/report-hpp-fallback-recovery.js && node tests/qris-payment-hardening.js && node tests/qris-cancel-flow.js && node tests/qris-resume-expiry.js && node tests/qris-multiple-pending.js && node tests/qris-modal-dismiss-fast-sync.js && node tests/dashboard-compact-staff-pwa.js && node tests/staff-login-gps-required.js && node tests/staff-employee-link-management.js && node tests/staff-gps-mandatory-access.js && node tests/staff-location-automatic.js && node tests/location-monitor-geofence.js && node tests/settings-independent-geofence-radii.js && node tests/geofence-dual-radius-attendance.js && node tests/monitoring-admin-navigation.js && node tests/monitoring-deployment-recovery.js && node tests/pwa-mobile-webpush.js && node tests/restock-monthly-tracking.js && node tests/restock-ui-friendly.js && node tests/profit-sharing-row-payments.js && node tests/dashboard-expense-details.js && node tests/negative-stock-and-history.js && node tests/payroll-iki-november-carry.js && node tests/payroll-allowance-offsets.js && node tests/checkout-expenses-monitoring-20261202.js && node tests/v2-branch-core.js",
+    "test:qris": "node tests/qris-tests.js",
+    "db:setup": "node scripts/db-setup.js",
+    "test:vercel": "node tests/vercel-migration.js && node tests/pg-ssl-config.js",
+    "catalog:sync": "node scripts/sync-catalog.js",
+    "test:payslip-design": "node tests/payslip-layout-unified-utilities.js && node tests/payslip-approved-design-render.js",
+    "test:v2": "node tests/v2-branch-core.js",
+    "v2:bootstrap-superadmin": "node scripts/v2-bootstrap-superadmin.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dayjs": "^1.11.23",
+    "exceljs": "^4.4.0",
+    "express": "^5.2.1",
+    "express-session": "^1.19.0",
+    "pdfkit": "0.20.2",
+    "uuid": "^14.0.2",
+    "pg": "^8.16.3",
+    "web-push": "^3.6.7"
+  }
+}

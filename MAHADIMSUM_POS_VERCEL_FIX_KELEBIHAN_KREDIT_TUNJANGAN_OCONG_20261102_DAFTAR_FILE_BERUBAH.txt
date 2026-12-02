@@ -1,0 +1,13 @@
+MAHADIMSUM POS - 2026-11-02 - Fix Tunjangan Ocong September
+Baseline: FIX_SALDO_AGUSTUS_TIDAK_MASUK_SEPTEMBER_20261102_FULL.zip
+
+FILE BERUBAH:
+[MODIFIED] README.md
+[MODIFIED] package.json
+[MODIFIED] src/services/payroll-utilities.js
+[MODIFIED] src/services/payslip.js
+[ADDED] tests/payroll-tunjangan-overcredit-regression.js
+[MODIFIED] tests/payroll-utilities-final-ledger.js
+DELETED: none
+
+Tanpa migrasi Supabase. Tidak mengubah payroll PAID Agustus atau Utilities faktual. Tidak perlu inject ulang 01/02/03.
