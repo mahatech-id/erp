@@ -1,0 +1,36 @@
+{
+  "id": "/",
+  "name": "MAHADIMSUM POS",
+  "short_name": "MAHADIMSUM",
+  "description": "Kasir, operasional, dan monitoring pegawai MAHADIMSUM.",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff8ee",
+  "theme_color": "#783a27",
+  "lang": "id",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/icons/mahadimsum-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/mahadimsum-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/mahadimsum-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

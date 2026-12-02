@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#783a27">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MAHADIMSUM">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>MAHADIMSUM POS</title>
+<link rel="icon" type="image/png" href="/logo-mahadimsum.PNG?v=1">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/mahadimsum-180.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="modern.css?v=20261023-4">
+<link rel="stylesheet" href="password-toggle.css?v=20261028-1">
+<style>
+/* Permission confirmation is rendered by the app on every Staff login attempt.
+   A browser-controlled geolocation prompt can be suppressed after a prior denial. */
+#staffGpsLoginDialog[hidden] { display: none !important; }
+#staffGpsLoginDialog {
+  position: fixed; inset: 0; z-index: 1000; display: flex;
+  align-items: center; justify-content: center; padding: 16px;
+  background: rgba(23, 28, 40, .56);
+}
+#staffGpsLoginDialog .gps-login-dialog-card {
+  width: 100%; max-width: 430px; max-height: calc(100dvh - 32px);
+  overflow-y: auto; background: #fff; color: #27303f;
+  padding: 22px; border-radius: 18px; box-shadow: 0 18px 46px rgba(0,0,0,.18);
+}
+#staffGpsLoginDialog h2 { margin: 0 0 10px; font-size: 22px; }
+#staffGpsLoginDialog p { margin: 10px 0; font-size: 14px; line-height: 1.5; }
+#staffGpsLoginDialog .gps-login-dialog-actions { display: flex; gap: 10px; margin-top: 20px; }
+#staffGpsLoginDialog .gps-login-dialog-actions button { flex: 1; min-width: 0; white-space: normal; }
+#staffGpsLoginDialog .gps-login-settings-help { font-size: 12px; color: #657084; }
+</style>
+</head>
+<body>
+<div class="app login-app">
+  <header class="topbar"><h1 class="brand"><img src="/logo-mahadimsum.PNG" alt="MAHADIMSUM" class="brand-logo"> MAHADIMSUM</h1></header>
+  <main>
+    <div class="card login-panel">
+      <span class="page-eyebrow">MAHADIMSUM POS</span>
+      <h2>Selamat datang</h2>
+      <p class="login-help">Masuk untuk mengakses kasir dan operasional usaha.</p>
+      <label for="branchCode">Kode cabang (SUPERADMIN boleh kosong)</label><input id="branchCode" value="MHD-001" autocomplete="off"><label for="username">Username</label>
+      <input id="username" placeholder="Masukkan username" autocomplete="username">
+      <label for="password">Password</label>
+      <div style="display:flex;gap:8px;align-items:center;"><input id="password" type="password" placeholder="Password" autocomplete="current-password" style="flex:1;min-width:0;margin:0;"><button type="button" class="secondary" onclick="togglePasswordVisibility('password',this)" style="white-space:nowrap;">Lihat</button></div>
+      <button id="loginSubmit" type="button" class="big login-submit" onclick="login()">Masuk ke aplikasi</button>
+      <div id="err" class="error" role="alert"></div>
+      <div class="login-footnote">MAHADIMSUM • Sistem kasir & manajemen usaha</div>
+    </div>
+  </main>
+</div>
+<div id="staffGpsLoginDialog" hidden role="dialog" aria-modal="true" aria-labelledby="staffGpsLoginTitle">
+  <div class="gps-login-dialog-card">
+    <h2 id="staffGpsLoginTitle">Izinkan lokasi untuk login Staff</h2>
+    <p>MAHADIMSUM memerlukan lokasi aktif untuk akun Staff. Tanpa izin lokasi, login tidak akan diselesaikan.</p>
+    <p>Tekan <strong>Izinkan lokasi</strong> untuk meminta posisi dari perangkat. Berlaku juga saat menggunakan browser komputer.</p>
+    <div class="gps-login-dialog-actions">
+      <button type="button" class="secondary" id="staffGpsLoginCancel" onclick="cancelStaffGpsLogin()">Batal</button>
+      <button type="button" id="staffGpsLoginAllow" onclick="confirmStaffGpsLogin()">Izinkan lokasi</button>
+    </div>
+    <p class="gps-login-settings-help">Jika izin pernah diblokir, browser mungkin tidak menampilkan pop-up lagi. Buka pengaturan situs/aplikasi dan ubah izin Lokasi menjadi Izinkan, kemudian coba kembali tanpa refresh.</p>
+  </div>
+</div>
+<script src="api.js?v=20261028-qris-cancel-1"></script>
+<script src="password-toggle.js?v=20261028-1" defer></script>
+<script>
+function togglePasswordVisibility(id, button) {
+  if (window.mahaTogglePasswordVisibility) return window.mahaTogglePasswordVisibility(id, button);
+  const input = document.getElementById(id); if (input) input.type = input.type === 'password' ? 'text' : 'password';
+}
+let loginInFlight = false;
+let staffGpsInFlight = false;
+let staffGpsPendingUsername = null;
+
+function staffLoginGpsMessage(error) {
+  if (!window.isSecureContext) return 'Login Staff membutuhkan HTTPS. Buka MAHADIMSUM melalui alamat HTTPS resmi.';
+  if (!navigator.geolocation) return 'Browser/perangkat tidak menyediakan lokasi. Aktifkan layanan lokasi di ponsel atau komputer dan gunakan browser terbaru.';
+  if (error && error.code === 'LOW_ACCURACY') return 'Akurasi lokasi belum mencukupi (maksimal 5 km). Aktifkan layanan lokasi Windows/macOS/ponsel dan Wi-Fi, lalu tekan Masuk lagi.';
+  if (error && error.code === 1) return 'Izin lokasi ditolak. Login Staff tidak berhasil. Tekan Masuk lagi untuk konfirmasi ulang tanpa refresh. Jika pop-up browser tetap tidak muncul, ubah izin Lokasi menjadi Izinkan di pengaturan situs/aplikasi.';
+  if (error && error.code === 2) return 'Posisi tidak tersedia. Aktifkan layanan lokasi perangkat dan coba lagi dengan menekan Masuk.';
+  if (error && error.code === 3) return 'Lokasi terlalu lama merespons. Pastikan layanan lokasi aktif, lalu tekan Masuk lagi.';
+  return 'GPS belum berhasil diverifikasi. Login Staff tidak dilanjutkan. Tekan Masuk untuk mencoba kembali.';
+}
+function requestStaffLoginGps() {
+  return new Promise((resolve, reject) => {
+    if (!window.isSecureContext || !navigator.geolocation) return reject({code: 1, message: 'Geolocation unavailable'});
+    // This must be invoked synchronously by the 'Izinkan lokasi' button click:
+    // some installed PWAs/browser versions require a fresh user gesture.
+    navigator.geolocation.getCurrentPosition(
+      position => resolve({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy_meters: position.coords.accuracy
+      }),
+      reject,
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+    );
+  });
+}
+function showStaffGpsLoginDialog() {
+  const dialog = document.getElementById('staffGpsLoginDialog');
+  dialog.hidden = false;
+  document.getElementById('staffGpsLoginAllow').focus();
+}
+function hideStaffGpsLoginDialog() {
+  document.getElementById('staffGpsLoginDialog').hidden = true;
+  staffGpsPendingUsername = null;
+}
+function cancelStaffGpsLogin() {
+  if (staffGpsInFlight) return;
+  hideStaffGpsLoginDialog();
+  document.getElementById('err').textContent = 'Login Staff dibatalkan. Izin lokasi wajib diberikan sebelum masuk.';
+  document.getElementById('loginSubmit').focus();
+}
+async function confirmStaffGpsLogin() {
+  if (staffGpsInFlight || !staffGpsPendingUsername) return;
+  const pendingUsername = staffGpsPendingUsername;
+  const allowButton = document.getElementById('staffGpsLoginAllow');
+  const cancelButton = document.getElementById('staffGpsLoginCancel');
+  const errorNode = document.getElementById('err');
+  // Start geolocation before the first await, directly inside this click handler.
+  const gpsRequest = requestStaffLoginGps();
+  staffGpsInFlight = true;
+  allowButton.disabled = true;
+  cancelButton.disabled = true;
+  allowButton.textContent = 'Memeriksa lokasi…';
+  try {
+    const gps = await gpsRequest;
+    if (!Number.isFinite(gps.accuracy_meters) || gps.accuracy_meters <= 0 || gps.accuracy_meters > 5000) {
+      throw {code: 'LOW_ACCURACY'};
+    }
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (username !== pendingUsername) throw new Error('Username berubah. Tekan Masuk untuk memulai ulang login.');
+    allowButton.textContent = 'Menyelesaikan login…';
+    const user = await api('POST', '/auth/login', { username, password, branchCode:document.getElementById('branchCode').value, ...gps });
+    hideStaffGpsLoginDialog();
+    window.location.replace(['ADMIN','SUPERADMIN'].includes(user.role) ? '/admin.html' : '/staff.html');
+  } catch (error) {
+    hideStaffGpsLoginDialog();
+    errorNode.textContent = error.status || (!error.code && error.message) ? error.message : staffLoginGpsMessage(error);
+  } finally {
+    staffGpsInFlight = false;
+    allowButton.disabled = false;
+    cancelButton.disabled = false;
+    allowButton.textContent = 'Izinkan lokasi';
+  }
+}
+async function login() {
+  if (loginInFlight || staffGpsInFlight) return;
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  const errorNode = document.getElementById('err');
+  const button = document.getElementById('loginSubmit');
+  errorNode.textContent = '';
+  if (!username || !password) {
+    errorNode.textContent = 'Masukkan username dan password.';
+    return;
+  }
+  loginInFlight = true;
+  button.disabled = true;
+  button.textContent = 'Memeriksa login…';
+  try {
+    // POST /auth/login verifies credentials first. ADMIN logs in directly;
+    // STAFF receives 428 without a session until location is granted.
+    const user = await api('POST', '/auth/login', { username, password, branchCode:document.getElementById('branchCode').value });
+    hideStaffGpsLoginDialog();
+    window.location.replace(['ADMIN','SUPERADMIN'].includes(user.role) ? '/admin.html' : '/staff.html');
+  } catch (error) {
+    if (error.status === 428) {
+      staffGpsPendingUsername = username;
+      showStaffGpsLoginDialog(); // Always shown on each retry, even after a previous denial.
+    } else {
+      errorNode.textContent = error.message;
+    }
+  } finally {
+    loginInFlight = false;
+    button.disabled = false;
+    button.textContent = 'Masuk ke aplikasi';
+  }
+}
+
+document.getElementById('password').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+// If already logged in, redirect
+api('GET', '/auth/me').then(u => {
+  // A legacy Staff session without login-time GPS must not bypass the new login flow.
+  if (['ADMIN','SUPERADMIN'].includes(u.role) || (u.role === 'STAFF' && u.gpsLoginVerified)) {
+    window.location.replace(['ADMIN','SUPERADMIN'].includes(u.role) ? '/admin.html' : '/staff.html');
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#783a27">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MAHADIMSUM">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>MAHADIMSUM — Staff</title>
+<link rel="icon" type="image/png" href="/logo-mahadimsum.PNG?v=1">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/mahadimsum-180.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="modern.css?v=20261029-multi-pending-1">
+<link rel="stylesheet" href="date-range-picker.css?v=20261028-1">
+</head>
+<body>
+<div class="app" id="staffApp" style="visibility:hidden;pointer-events:none;">
+  <header class="topbar"><h1 id="pageTitle" class="brand"><img src="/logo-mahadimsum.PNG" alt="MAHADIMSUM" class="brand-logo"><span id="pageTitleText">MAHADIMSUM</span></h1><button class="secondary" style="padding:6px 10px;" onclick="logout()">Keluar</button></header>
+  <main id="view"></main>
+  <div id="modalOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50;" onclick="closeModal(event)">
+    <div style="background:#fff;max-width:420px;margin:60px auto;border-radius:14px;padding:16px;max-height:75vh;overflow:auto;" onclick="event.stopPropagation()">
+      <div id="modalBody"></div>
+      <button class="secondary" id="modalCloseBtn" style="margin-top:10px;width:100%;" onclick="closeModal()">Tutup</button>
+    </div>
+  </div>
+  <nav class="nav staff-bottom-nav" aria-label="Navigasi utama Staff">
+    <a href="#home" data-tab="home"><span class="nav-icon" aria-hidden="true">🏠</span><span class="nav-label">Home</span></a>
+    <a href="#kasir" data-tab="kasir"><span class="nav-icon" aria-hidden="true">🧾</span><span class="nav-label">Kasir</span></a>
+    <a href="#riwayat" data-tab="riwayat"><span class="nav-icon" aria-hidden="true">📜</span><span class="nav-label">Riwayat</span></a>
+    <a href="#absen" data-tab="absen"><span class="nav-icon" aria-hidden="true">📍</span><span class="nav-label">Absen</span></a>
+    <a href="#jadwal" data-tab="jadwal"><span class="nav-icon" aria-hidden="true">📅</span><span class="nav-label">Jadwal</span></a>
+    <a href="#profile" data-tab="profile"><span class="nav-icon" aria-hidden="true">👤</span><span class="nav-label">Profil</span></a>
+  </nav>
+</div>
+<!-- Recovery gate for expired Staff GPS proof; first GPS permission is required at login. -->
+<div id="staffGpsGate" class="app" style="display:none;" role="region" aria-label="Verifikasi lokasi Staff">
+  <header class="topbar"><h1 class="brand"><img src="/logo-mahadimsum.PNG" alt="MAHADIMSUM" class="brand-logo"> MAHADIMSUM</h1></header>
+  <main>
+    <div class="card" style="max-width:460px;margin:12px auto;">
+      <h2>Aktifkan GPS untuk akses Staff</h2>
+      <p class="muted">Akses Staff memerlukan izin lokasi pada aplikasi MAHADIMSUM yang sedang digunakan. Tekan tombol berikut untuk memberikan izin lokasi.</p>
+      <button id="staffGpsContinue" type="button" class="big" onclick="startStaffWithGps()">Aktifkan GPS &amp; Lanjutkan</button>
+      <p id="staffGpsGateMessage" role="status" aria-live="polite" style="font-size:13px;color:var(--muted);"></p>
+      <button type="button" class="secondary" style="width:100%;" onclick="logout()">Keluar Akun</button>
+    </div>
+  </main>
+</div>
+<script src="dialog.js"></script>
+<script src="api.js?v=20261102-qris-modal-latency-1"></script>
+<script defer src="modern.js?v=20261023-4"></script>
+<script defer src="date-range-picker.js?v=20261028-1"></script>
+<script>
+// Operational calendar is always Jakarta/WIB, regardless of the device timezone.
+function jakartaISODate(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date);
+  const part = type => parts.find(p => p.type === type).value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+// Escape untrusted transaction labels before rendering table cells.
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function closeModal() { if (window.qrisPaymentModalActive) return; document.getElementById('modalOverlay').style.display = 'none'; const closeBtn=document.getElementById('modalCloseBtn'); if(closeBtn){closeBtn.style.display='block';closeBtn.textContent='Tutup';} }
+function formatTransactionNotes(notes) {
+  if (!notes) return '';
+  let raw = String(notes);
+  const parts = [];
+  const variantMatch = raw.match(/\[\[VARIANTS:([^\]]+)\]\]/);
+  if (variantMatch) {
+    try {
+      const encoded = variantMatch[1];
+      const variants = JSON.parse(decodeURIComponent(encoded));
+      if (Array.isArray(variants) && variants.length) {
+        const summary = variants.map(v => `${String(v.name || 'Varian')} × ${Number(v.quantity) || 0}`).join(', ');
+        parts.push(`Varian: ${summary}`);
+      }
+      raw = raw.replace(variantMatch[0], '');
+    } catch (_) {
+      // Keep unknown legacy note content visible rather than hiding it.
+    }
+  }
+  if (/\[\[SINGLE_UNIT\]\]/.test(raw)) {
+    parts.push('Mode: Dimsum Satuan');
+    raw = raw.replace(/\[\[SINGLE_UNIT\]\]/g, '');
+  }
+  const cleanText = raw.replace(/\[\[STOCK_TRACKED\]\]/g, '').trim();
+  if (cleanText) parts.push(cleanText);
+  if (!parts.length) return '';
+  const escapeText = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return `<div class="muted transaction-notes" style="font-size:12px;margin-top:3px;">${parts.map(escapeText).join(' · ')}</div>`;
+}
+async function showTrxDetail(id) {
+  const trx = await api('GET', `/pos/transactions/${id}`);
+  const tagClass = s => s==='PAID'?'paid':s==='VOID'?'void':'pending';
+  const escapeDetail = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const items = Array.isArray(trx.items) ? trx.items : [];
+  const menuTotal = items.reduce((sum, i) => sum + Number(i.price || 0) * Number(i.quantity || 0), 0);
+  const addonTotal = items.reduce((sum, i) => sum + (i.addons || []).reduce((sub, a) => sub + Number(a.unit_price || 0) * Number(a.quantity || 0), 0), 0);
+  const itemDetails = items.map(i => {
+    const menuSubtotal = Number(i.price || 0) * Number(i.quantity || 0);
+    const addonRows = (i.addons || []).map(a => {
+      const addonSubtotal = Number(a.unit_price || 0) * Number(a.quantity || 0);
+      return `<div class="cart-row" style="padding:3px 0 3px 14px;font-size:13px;">
+        <span class="muted">+ ${escapeDetail(a.addon_name)} x${Number(a.quantity || 0)} <span style="font-size:11px;">(@ ${rupiah(Number(a.unit_price || 0))})</span></span>
+        <span>${rupiah(addonSubtotal)}</span>
+      </div>`;
+    }).join('');
+    return `<div style="padding:8px 0;border-bottom:1px solid #f0ebe5;">
+      <div class="cart-row"><span>${escapeDetail(i.menu_name)} x${Number(i.quantity || 0)}</span><span>${rupiah(menuSubtotal)}</span></div>
+      ${formatTransactionNotes(i.notes)}
+      ${addonRows}
+    </div>`;
+  }).join('');
+  document.getElementById('modalBody').innerHTML = `
+    <h3>${escapeDetail(trx.trx_no)}</h3>
+    <p class="muted">${escapeDetail(trx.date)} ${escapeDetail(trx.time)} — <span class="tag ${tagClass(trx.payment_status)}">${escapeDetail(trx.payment_status)}</span> — ${escapeDetail(trx.payment_method)}</p>
+    <div>${itemDetails}</div>
+    <div class="cart-row" style="padding-top:9px;"><span>Subtotal Menu</span><span>${rupiah(menuTotal)}</span></div>
+    <div class="cart-row"><span>Subtotal Add On</span><span>${rupiah(addonTotal)}</span></div>
+    ${Math.abs(Number(trx.grand_total) - menuTotal - addonTotal) > 0.001 ? `<div class="cart-row"><span>${trx.type==='BULK'?'Penyesuaian pendapatan merchant':'Diskon / Penyesuaian'}</span><span>${rupiah(Number(trx.grand_total)-menuTotal-addonTotal)}</span></div>` : ''}
+    <div class="cart-row" style="font-weight:700;border-top:1px solid #eee;padding-top:8px;"><span>Total</span><span>${rupiah(trx.grand_total)}</span></div>
+    ${trx.payment_method==='CASH'?`<div class="cart-row"><span>Dibayar</span><span>${rupiah(trx.paid_amount)}</span></div><div class="cart-row"><span>Kembalian</span><span>${rupiah(trx.change_amount)}</span></div>`:''}
+    ${trx.payment_method==='QRIS' && trx.payment_status==='PENDING' ? `<button style="width:100%;margin-top:12px" onclick="resumeStaffPendingQris(${Number(trx.id)})">Lihat QRIS</button>` : ''}
+  `;
+  const receiptButton=document.createElement('button');receiptButton.textContent='Cetak Receipt';receiptButton.className='secondary';receiptButton.onclick=()=>window.open(typeof scopedDownload==='function'?scopedDownload(`/api/pos/transactions/${id}/receipt`):`/api/pos/transactions/${id}/receipt`,'_blank','noopener');document.getElementById('modalBody').append(receiptButton);
+  document.getElementById('modalOverlay').style.display = 'block';
+}
+// The cashier may serve multiple customers while earlier QRIS invoices wait for
+// provider confirmation. This is an informational overview, never a checkout gate.
+let activeQrisRefreshInFlight = null;
+async function refreshStaffActiveQris() {
+  if (location.hash !== '#kasir' || document.hidden || !document.getElementById('qrisPendingPanel')) return;
+  if (activeQrisRefreshInFlight) return activeQrisRefreshInFlight;
+  activeQrisRefreshInFlight = api('GET', '/pos/qris/pending-active').then(result => {
+    if (location.hash !== '#kasir') return;
+    const label = document.getElementById('qrisPendingCount');
+    const list = document.getElementById('qrisPendingItems');
+    if (!label || !list) return;
+    const total = Math.max(0, Number(result.count) || 0);
+    label.textContent = `${total} aktif`;
+    const rows = Array.isArray(result.rows) ? result.rows : [];
+    if (!total) {
+      list.innerHTML = '<span class="muted" style="font-size:12px">Tidak ada QRIS aktif yang menunggu pembayaran.</span>';
+      return;
+    }
+    list.innerHTML = rows.map(r => {
+      const id = Number(r.id);
+      if (!Number.isSafeInteger(id) || id <= 0) return '';
+      const minutes = Math.max(0, Math.ceil((Date.parse(r.qris_expires_at) - Date.now()) / 60000));
+      return `<div class="qris-pending-row">
+        <div class="qris-pending-copy"><strong>${escapeHtml(r.trx_no)}</strong>
+          <div class="muted" style="font-size:12px">${rupiah(r.grand_total)} · ${escapeHtml(r.cashier_name || 'Kasir')} · sisa ±${minutes} menit</div></div>
+        <button type="button" class="secondary" onclick="resumeStaffPendingQris(${id})">Lihat QR</button>
+      </div>`;
+    }).join('');
+    if (total > rows.length) list.insertAdjacentHTML('beforeend', `<p class="muted" style="font-size:12px">+${total - rows.length} transaksi lainnya di Riwayat.</p>`);
+  }).catch(() => {
+    const label = document.getElementById('qrisPendingCount');
+    if (label) label.textContent = 'Coba lagi nanti';
+  }).finally(() => { activeQrisRefreshInFlight = null; });
+  return activeQrisRefreshInFlight;
+}
+// This panel is read-only; confirmation is performed by the shared active-page
+// verifier and, when enabled, the Vercel Pro cron.
+let me = null;
+// Re-fetch small local overview periodically without contacting the provider.
+setInterval(() => { if (location.hash === '#kasir' && !document.hidden) refreshStaffActiveQris(); }, 30000);
+let menuList = [];
+let cart = []; // {menu, qty, notes, mixChoices, addons}
+
+async function resumeStaffPendingQris(id) {
+  if (window.qrisPaymentModalActive) return;
+  const openedFromCashier = location.hash === '#kasir';
+  const reloadAfterQris = () => openedFromCashier && location.hash === '#kasir'
+    ? refreshStaffActiveQris() : renderRiwayat();
+  try {
+    const trx = await api('GET', `/pos/transactions/${id}`);
+    if (trx.payment_method !== 'QRIS' || trx.payment_status !== 'PENDING') {
+      await alertDialog('Pembayaran transaksi ini sudah tidak PENDING. Muat ulang Riwayat.');
+      return reloadAfterQris();
+    }
+    const paid = await payWithQris(trx.id, trx.trx_no, trx.grand_total);
+    if (paid?.payment_status === 'PAID') await alertDialog(`Pembayaran ${paid.trx_no} terkonfirmasi PAID.`);
+    await reloadAfterQris();
+  } catch (error) {
+    await alertDialog('Tidak dapat membuka QRIS: ' + error.message);
+    await reloadAfterQris();
+  }
+}
+async function logout() { stopStaffLocation(); await api('POST', '/auth/logout'); window.location.href = '/index.html'; }
+
+function setPageTitle(title) { document.getElementById('pageTitleText').textContent = title; }
+
+function setActiveTab(tab) {
+  document.querySelectorAll('.nav a').forEach(a => {
+    const active = a.dataset.tab === tab;
+    a.classList.toggle('active', active);
+    if (active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+}
+
+function formatWorkDuration(totalSeconds) {
+  const seconds = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours} jam ${String(minutes).padStart(2, '0')} menit`;
+}
+
+function getTodayWorkSummary(rows) {
+  const today = jakartaISODate();
+  const record = (Array.isArray(rows) ? rows : []).find(row => row.date === today && row.check_in);
+  if (!record) return { label: 'Belum check-in hari ini', seconds: 0, complete: false, overtimeMinutes: 0, checkedOut: false };
+  const parseTime = value => {
+    const parts = String(value || '').split(':').map(Number);
+    return (parts[0] || 0) * 3600 + (parts[1] || 0) * 60 + (parts[2] || 0);
+  };
+  const start = parseTime(record.check_in);
+  let end;
+  if (record.check_out) {
+    end = parseTime(record.check_out);
+  } else {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+    const get = type => Number(parts.find(p => p.type === type)?.value || 0);
+    end = get('hour') * 3600 + get('minute') * 60 + get('second');
+  }
+  const seconds = Math.max(0, end - start);
+  return { label: record.check_out ? 'Sudah check-out' : 'Sedang bekerja', seconds, complete: seconds >= 8 * 3600, overtimeMinutes: Math.max(0, Number(record.overtime_minutes || 0)), checkedOut: Boolean(record.check_out) };
+}
+
+async function renderHome() {
+  setPageTitle('MAHADIMSUM');
+  document.getElementById('view').innerHTML = `<div class="card"><h3>Beranda</h3><p class="muted">Memuat ringkasan hari ini…</p><button class="secondary" onclick="location.hash='kasir'">Buka Kasir</button></div>`;
+  const [dash, attendance] = await Promise.all([
+    api('GET', '/admin/dashboard').catch(() => null),
+    api('GET', '/attendance/mine').catch(() => [])
+  ]);
+  if (location.hash && location.hash !== '#home') return;
+  const salesToday = dash ? rupiah(dash.salesToday.total) : '-';
+  const work = getTodayWorkSummary(attendance);
+  const progress = Math.min(100, Math.round((work.seconds / (8 * 3600)) * 100));
+  const overtimeInfo = work.checkedOut
+    ? (work.overtimeMinutes > 0
+    ? `Lembur tercatat: ${Math.floor(work.overtimeMinutes / 60)} jam${work.overtimeMinutes % 60 ? ` ${work.overtimeMinutes % 60} menit` : ''}`
+    : 'Lembur tercatat: 0 jam')
+: (work.seconds > 8 * 3600
+    ? 'Jam kerja sudah melebihi target 8 jam. Lembur dibayar setelah minimal 60 menit tambahan, dihitung per jam penuh setelah check-out.'
+    :'');
+  document.getElementById('view').innerHTML = `
+    <div class="card center">
+      <div class="muted">Penjualan Hari Ini</div>
+      <div class="kpi"><div class="value">${salesToday}</div></div>
+    </div>
+    <div class="card">
+      <div class="muted">Total Jam Kerja Hari Ini</div>
+      <div class="kpi"><div class="value">${formatWorkDuration(work.seconds)}</div></div>
+      <div style="height:8px;background:#e5e7eb;border-radius:99px;overflow:hidden;margin:10px 0 6px;"><div style="height:100%;width:${progress}%;background:${work.complete ? '#16a34a' : '#2563eb'};border-radius:99px;"></div></div>
+      <div class="muted">${work.label} · ${work.complete ? 'Target 8 jam tercapai' : `Target 8 jam: kurang ${formatWorkDuration(8 * 3600 - work.seconds)}`}</div>
+      <div style="margin-top:8px;font-weight:600;">${overtimeInfo}</div>
+    </div>
+    <button class="big" onclick="location.hash='absen'">📍 ABSEN</button>
+    <button class="big" onclick="location.hash='kasir'">🧾 KASIR</button>
+    <button class="big secondary" onclick="location.hash='jadwal'">📅 JADWAL</button>
+  `;
+}
+
+let menuCacheAt = 0;
+let menuLoadPromise = null;
+async function loadStaffMenu() {
+  if (menuList.length && Date.now() - menuCacheAt < 60000) return menuList;
+  if (!menuLoadPromise) menuLoadPromise = api('GET', '/pos/menu-active').then(rows => {
+    menuList = rows;
+    menuCacheAt = Date.now();
+    return rows;
+  }).finally(() => { menuLoadPromise = null; });
+  return menuLoadPromise;
+}
+async function renderKasir() {
+  setPageTitle('Kasir');
+  if (!menuList.length) document.getElementById('view').innerHTML = '<div class="card"><h3>Kasir</h3><p class="muted">Memuat menu…</p></div>';
+  try { menuList = await loadStaffMenu(); }
+  catch (e) {
+    document.getElementById('view').innerHTML = '<div class="card"><h3>Menu belum dapat dimuat</h3><p class="muted">Periksa koneksi, kemudian coba lagi.</p><button onclick="renderKasir()">Coba Lagi</button></div>';
+    return;
+  }
+  if (location.hash !== '#kasir') return;
+  const grouped = {};
+  for (const m of menuList) { (grouped[m.category || 'Lainnya'] ??= []).push(m); }
+  const categoryOrder = ['Regular','Mentai Series','Garlic Series','Mix Series','Kuah Keju','Lainnya'];
+  const sortedGroups = Object.entries(grouped).sort((a,b) => { const ai=categoryOrder.indexOf(a[0]), bi=categoryOrder.indexOf(b[0]); return (ai<0?99:ai)-(bi<0?99:bi) || a[0].localeCompare(b[0]); });
+
+  let html = `<div class="card qris-pending-panel" id="qrisPendingPanel">
+    <div class="qris-pending-heading"><strong>QRIS PENDING aktif</strong>
+      <span id="qrisPendingCount" class="muted" aria-live="polite">Memuat…</span></div>
+    <div id="qrisPendingItems" class="qris-pending-items"></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">QRIS aktif lainnya tidak menghalangi transaksi baru. Pilih Lihat QR untuk melanjutkan pembayaran lama.</p>
+  </div><div class="card"><h3>Pilih Menu</h3>`;
+  for (const [cat, items] of sortedGroups) {
+    html += `<div class="muted" style="margin-top:8px;font-weight:600;">${cat}</div>`;
+    for (const m of items) {
+      const inCartQty = cart.filter(c => String(c.menu.id) === String(m.id)).reduce((sum,c)=>sum+c.qty,0);
+      html += `<div class="menu-item">
+        <div>${m.name}<br><span class="muted">${rupiah(m.price)}</span></div>
+        <div class="qty-ctrl">
+          <button onclick="changeQty(${m.id},-1)">−</button>
+          <span>${inCartQty}</span>
+          <button onclick="openStaffAddonPicker(${m.id})">+</button>
+        </div>
+      </div>`;
+    }
+  }
+  html += '</div>';
+
+  if (cart.length) {
+    const subtotal = cart.reduce((s, c) => s + c.menu.price * c.qty + (c.addons||[]).reduce((a,x)=>a+x.price*x.quantity*c.qty,0), 0);
+    html += `<div class="card"><h3>Review Cart</h3>`;
+    for (const c of cart) { html += `<div class="cart-row"><span>${c.menu.name} x${c.qty}${c.mixChoices?.length?`<div class="muted" style="font-size:12px">Isi: ${c.mixChoices.join(' + ')}</div>`:''}${c.notes?`<div class="muted" style="font-size:12px">${c.notes}</div>`:''}</span><span>${rupiah(c.menu.price * c.qty)}</span></div>`; for(const a of (c.addons||[])) if(a.quantity) html += `<div class="cart-row muted" style="padding-left:14px;font-size:12px;"><span>+ ${a.name} x${a.quantity*c.qty}</span><span>${rupiah(a.price*a.quantity*c.qty)}</span></div>`; }
+    html += `<div class="cart-row" style="font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px;"><span>Total</span><span>${rupiah(subtotal)}</span></div>
+      <textarea id="notes" placeholder="Catatan (opsional): tidak pedas, saus dipisah, dll"></textarea>
+      <div class="grid2">
+        <button onclick="pay('CASH')">💵 Cash</button>
+        <button onclick="pay('QRIS')">📱 QRIS</button>
+      </div>
+      <div id="payErr" class="error"></div>
+    </div>`;
+  }
+  document.getElementById('view').innerHTML = html;
+  // Render menu immediately; load the pending overview without blocking Kasir.
+  refreshStaffActiveQris();
+}
+
+async function openStaffAddonPicker(menuId) {
+ const menu=menuList.find(m=>String(m.id)===String(menuId));if(!menu)return;
+ const variants=['Dimsum','Ekado','Lumpia'];
+ const isSingle=/dimsum satuan/i.test(menu.name);
+ const variantHtml=`<h4>Varian Dimsum</h4><p class="muted" style="font-size:12px">${isSingle?'Ketik jumlah pcs. Harga Rp4.000 per pcs.':'Ketik jumlah tiap varian sesuai porsi menu.'}</p>${variants.map(v=>`<div class="cart-row"><label for="staffVariant_${v}">${v}</label><input id="staffVariant_${v}" type="number" min="0" max="${isSingle?9999:9999}" step="1" value="0" inputmode="numeric" style="width:100px;"></div>`).join('')}${isSingle?'<p class="muted">Pengurangan bahan dan kemasan mengikuti Recipes aktif.</p>':''}`;
+ document.getElementById('modalBody').innerHTML=`<h3>${menu.name}</h3><p class="muted">Harga dasar: ${rupiah(menu.price)}.</p>${variantHtml}<h4 style="margin:14px 0 6px">Add On (Opsional)</h4><p class="muted" style="font-size:12px">Ketik qty 0–4 per jenis. Chili Oil & Saus Pedas = 15g per qty (tetap). Nori = 1g per pcs Dimsum. Mozzarella mengikuti rasio pcs menu (4/6 atau 6/6). Harga per qty tetap.</p>${(menu.addons||[]).map(a=>`<div class="cart-row"><label for="staffAddonQty_${a.id}">${a.name}<br><small>${rupiah(a.price)} / qty</small></label><input id="staffAddonQty_${a.id}" type="number" min="0" max="4" step="1" value="0" inputmode="numeric" style="width:100px;"></div>`).join('')||'<p class="muted">Add On belum tersedia. Admin perlu menghubungkan Add On ke menu.</p>'}<label style="display:block;margin-top:12px">Catatan item (opsional)<textarea id="staffItemNote" placeholder="Contoh: saus dipisah"></textarea></label><div class="pos-modal-actions"><button type="button" class="secondary" onclick="closeModal()">Batal</button><button type="button" onclick="saveStaffAddonPicker(${menu.id})">Lanjut ke pembayaran</button></div>`;
+ document.getElementById('modalCloseBtn').style.display='none';document.getElementById('modalOverlay').style.display='block';
+}
+function saveStaffAddonPicker(menuId){
+ const menu=menuList.find(m=>String(m.id)===String(menuId));if(!menu)return;
+ const addons=(menu.addons||[]).map(a=>({...a,quantity:Number(document.getElementById('staffAddonQty_'+a.id)?.value||0)}));
+ if(addons.some(a=>!Number.isInteger(a.quantity)||a.quantity<0||a.quantity>4)){alertDialog('Qty Add On harus bilangan bulat 0 sampai 4.');return;}
+ const variants=['Dimsum','Ekado','Lumpia'].map(name=>({name,quantity:Number(document.getElementById('staffVariant_'+name)?.value||0)}));
+ if(variants.some(v=>!Number.isInteger(v.quantity)||v.quantity<0)){alertDialog('Qty varian harus bilangan bulat minimal 0.');return;}
+ const selectedAddons=addons.filter(a=>a.quantity>0);
+ const isSingle=/dimsum satuan/i.test(menu.name);
+ const expected=isSingle?variants.reduce((n,v)=>n+v.quantity,0):/6\s*pcs/i.test(menu.name)?6:/4\s*pcs/i.test(menu.name)?4:1;
+ if(expected<1||(!isSingle&&variants.reduce((n,v)=>n+v.quantity,0)!==expected)){alertDialog(isSingle?'Pilih minimal 1 pcs.':`Total varian harus ${expected} pcs untuk ${menu.name}.`);return;}
+ const note=(document.getElementById('staffItemNote')?.value||'').trim();
+ cart.push({menu,qty:isSingle?expected:1,addons:selectedAddons,variants:variants.filter(v=>v.quantity>0),notes:note,isSingle});document.getElementById('modalOverlay').style.display='none';document.getElementById('modalCloseBtn').style.display='block';document.getElementById('modalCloseBtn').textContent='Tutup';renderKasir();
+}
+
+function changeQty(menuId, delta) {
+  // PostgreSQL BIGINT values are commonly returned as strings; inline onclick IDs are numbers.
+  // Compare IDs as strings so the +/− controls work for both admin and staff datasets.
+  const menu = menuList.find(m => String(m.id) === String(menuId));
+  if (!menu) {
+    const view = document.getElementById('view');
+    if (view) view.insertAdjacentHTML('afterbegin', '<p class="error">Menu tidak ditemukan. Muat ulang halaman Kasir.</p>');
+    return;
+  }
+  const matching = cart.filter(c => String(c.menu.id) === String(menuId));
+  if (delta > 0) { openStaffAddonPicker(menuId); return; }
+  if (matching.length) { const last=matching[matching.length-1]; cart=cart.filter(c=>c!==last); }
+  renderKasir();
+}
+
+let checkoutSubmitting = false;
+let pendingCheckoutKey = null;
+async function pay(method) {
+  if (checkoutSubmitting) return;
+  checkoutSubmitting = true;
+  try { return await payOnce(method); }
+  finally { checkoutSubmitting = false; }
+}
+async function payOnce(method) {
+  const notes = document.getElementById('notes')?.value || '';
+  const items = cart.map(c => ({ menu_id: c.menu.id, quantity: c.qty, variants:c.variants||[], addons:(c.addons||[]).filter(a=>a.quantity>0).map(a=>({addon_id:a.id,quantity:a.quantity})), notes: [c.notes, notes].filter(Boolean).join(' | ') || undefined }));
+  const fingerprint = JSON.stringify({ items, method, notes });
+  if (!pendingCheckoutKey || pendingCheckoutKey.fingerprint !== fingerprint) {
+    pendingCheckoutKey = { fingerprint, key: 'trx-' + Date.now() + '-' + Math.random().toString(36).slice(2) };
+  }
+  const idempotencyKey = pendingCheckoutKey.key;
+  const subtotal = cart.reduce((s, c) => s + c.menu.price * c.qty + (c.addons||[]).reduce((a,x)=>a+x.price*x.quantity*c.qty,0), 0);
+  let payment = { method };
+  if (method === 'CASH') {
+    const paid = await promptCashPayment(subtotal);
+    if (paid == null) return;
+    payment.paid_amount = paid;
+  }
+  try {
+    const result = await api('POST', '/pos/checkout', { items, payment, idempotencyKey });
+    cart = [];
+    pendingCheckoutKey = null;
+    if (method === 'QRIS' && result.transaction.payment_status === 'PENDING') {
+      renderKasir();
+      const finalTrx = await payWithQris(result.transaction.id, result.transaction.trx_no, result.transaction.grand_total);
+      refreshStaffActiveQris();
+      if (finalTrx) await alertDialog(`Transaksi ${finalTrx.trx_no} berhasil dibayar via QRIS.`);
+      return;
+    }
+    await alertDialog(`Transaksi ${result.transaction.trx_no} berhasil (${result.transaction.payment_status}).` +
+      (method === 'CASH' ? ` Kembalian: ${rupiah(result.transaction.change_amount)}` : ''));
+    renderKasir();
+  } catch (e) {
+    document.getElementById('payErr').textContent = e.message;
+  }
+}
+
+// Riwayat transaksi karyawan secara default hanya menampilkan transaksi hari ini (kalender WIB).
+let riwayatFilters = { from: jakartaISODate(), to: jakartaISODate(), paymentMethod: '', paymentStatus: '', cashierId: '' };
+async function renderRiwayat() {
+  setPageTitle('Riwayat Transaksi');
+  const query = new URLSearchParams();
+  if (riwayatFilters.from && riwayatFilters.to) { query.set('from', riwayatFilters.from); query.set('to', riwayatFilters.to); }
+  if (riwayatFilters.paymentMethod) query.set('paymentMethod', riwayatFilters.paymentMethod);
+  if (riwayatFilters.paymentStatus) query.set('paymentStatus', riwayatFilters.paymentStatus);
+  if (riwayatFilters.cashierId) query.set('cashierId', riwayatFilters.cashierId);
+  const cashiers = await api('GET', '/pos/cashiers');
+  const { rows: trx, summary } = await api('GET', `/pos/transactions?${query.toString()}`);
+  const tagClass = s => s==='PAID'?'paid':s==='VOID'?'void':'pending';
+  const exportUrl = `/api/pos/transactions/export?${query.toString()}`;
+  let html = `<div class="card">
+    <div class="date-range-filter">
+      <div class="date-range-field"><label for="rwFrom">Dari</label><input id="rwFrom" type="date" value="${riwayatFilters.from}"></div>
+      <div class="date-range-field"><label for="rwTo">Sampai</label><input id="rwTo" type="date" value="${riwayatFilters.to}"></div>
+    </div>
+    <select id="rwMethod">
+      <option value="">Semua Metode</option>
+      <option value="CASH" ${riwayatFilters.paymentMethod==='CASH'?'selected':''}>Cash</option>
+      <option value="QRIS" ${riwayatFilters.paymentMethod==='QRIS'?'selected':''}>QRIS</option>
+    </select>
+    <select id="rwStatus">
+      <option value="">Semua Status</option>
+      <option value="PAID" ${riwayatFilters.paymentStatus==='PAID'?'selected':''}>PAID</option>
+      <option value="PENDING" ${riwayatFilters.paymentStatus==='PENDING'?'selected':''}>PENDING</option>
+      <option value="VOID" ${riwayatFilters.paymentStatus==='VOID'?'selected':''}>VOID</option>
+      <option value="CANCELED" ${riwayatFilters.paymentStatus==='CANCELED'?'selected':''}>CANCELED</option>
+    </select>
+    <label>Kasir</label><select id="rwCashier"><option value="">Semua Kasir</option>${cashiers.map(c=>`<option value="${c.id}" ${String(riwayatFilters.cashierId)===String(c.id)?'selected':''}>${c.username}</option>`).join('')}</select>
+    <div class="button-row" style="margin-top:8px;">
+      <button onclick="applyRiwayatFilters()">Terapkan Filter</button>
+      <a class="btn" style="text-decoration:none;" href="${exportUrl}" target="_blank">⬇ Download Excel</a>
+    </div>
+  </div>`;
+  html += '<div class="card" style="overflow-x:auto;"><table style="min-width:840px;"><tr><th>No</th><th>Tanggal</th><th>Kasir</th><th>Menu Dibeli</th><th>Total</th><th>Pembayaran</th><th>Status</th></tr>';
+  for (const t of trx) {
+    html += `<tr onclick="showTrxDetail(${t.id})" style="cursor:pointer;">
+      <td>${escapeHtml(t.trx_no)}</td><td>${escapeHtml(t.date)} ${escapeHtml(t.time)}</td><td>${escapeHtml(t.cashier_name || '-')}</td>
+      <td>${escapeHtml(t.menu_summary || '-')}</td><td>${rupiah(t.grand_total)}</td><td>${escapeHtml(t.payment_method)}</td>
+      <td><span class="tag ${tagClass(t.payment_status)}">${escapeHtml(t.payment_status)}</span></td></tr>`;
+  }
+  if (!trx.length) html += '<tr><td colspan="7" class="muted">Belum ada transaksi.</td></tr>';
+  html += `<tr style="font-weight:700;border-top:2px solid #ddd;"><td colspan="4">TOTAL PENDAPATAN (PAID)</td><td>${rupiah(summary.totalRevenue)}</td><td colspan="2"></td></tr>`;
+  html += '</table></div>';
+  document.getElementById('view').innerHTML = html;
+}
+function applyRiwayatFilters() {
+  riwayatFilters.from = document.getElementById('rwFrom').value;
+  riwayatFilters.to = document.getElementById('rwTo').value;
+  riwayatFilters.paymentMethod = document.getElementById('rwMethod').value;
+  riwayatFilters.paymentStatus = document.getElementById('rwStatus').value;
+  riwayatFilters.cashierId = document.getElementById('rwCashier').value;
+  renderRiwayat();
+}
+
+let stream = null;
+let cameraFacingMode = 'user';
+async function renderAbsen() {
+  setPageTitle('Absensi');
+  document.getElementById('view').innerHTML = `
+    <div class="card center">
+      <video id="cam" autoplay playsinline style="width:100%;border-radius:10px;background:#000;"></video>
+      <button type="button" class="secondary" style="width:100%;margin:8px 0;" onclick="flipAttendanceCamera()">🔄 Ganti Kamera Depan / Belakang</button>
+      <canvas id="canvas" style="display:none;"></canvas>
+      <div id="gpsStatus" class="muted" style="margin:8px 0;">GPS diperlukan untuk absensi.</div>
+      <div id="staffLocationStatus" class="muted" role="status" aria-live="polite" style="font-size:12px;margin:8px 0;"></div>
+      <div class="grid2">
+        <button onclick="captureAndSubmit('in')">Check-in</button>
+        <button class="secondary" onclick="captureAndSubmit('out')">Check-out</button>
+      </div>
+      <div id="absenMsg" class="error"></div>
+    </div>`;
+  cameraFacingMode = 'user';
+  await startAttendanceCamera();
+}
+
+async function startAttendanceCamera() {
+  try {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: cameraFacingMode } } });
+  const video = document.getElementById('cam');
+    if (video) video.srcObject = stream;
+    const msg = document.getElementById('absenMsg');
+    if (msg && msg.textContent.includes('kamera')) msg.textContent = '';
+  } catch (e) {
+    const msg = document.getElementById('absenMsg');
+    if (msg) msg.textContent = 'Kamera tidak dapat dibuka. Pastikan permission kamera telah diberikan.';
+  }
+}
+
+async function flipAttendanceCamera() {
+  cameraFacingMode = cameraFacingMode === 'user' ? 'environment' : 'user';
+  await startAttendanceCamera();
+}
+
+function getGps() {
+  return new Promise((resolve) => {
+    staffGpsPosition().then(pos=>{
+      const status=document.getElementById('gpsStatus');
+      if (status) status.textContent='GPS aktif ✓';
+      resolve(pos);
+    }).catch(()=>{if (staffGpsRole()) void silentStaffGpsLogout();resolve(null);});
+  });
+}
+
+function captureAndSubmit(kind) {
+  // No attendance is saved until the modal's mandatory stock counts pass.
+  const title = kind === 'in' ? 'Jumlah Bahan Hari Ini' : 'Sisa Bahan Hari Ini';
+  document.getElementById('modalBody').innerHTML = `
+    <h3>${title} — Clock ${kind === 'in' ? 'In' : 'Out'}</h3>
+    <p class="muted" style="font-size:12px;">${kind === 'in'
+      ? 'Isi jumlah fisik awal dalam pcs. Semua kolom wajib diisi dan tidak boleh semuanya 0. Contoh valid: Dimsum 100, Ekado 0, Lumpia 0.'
+      : 'Isi jumlah sisa fisik dalam pcs. Semua kolom wajib diisi, namun Dimsum 0, Ekado 0, dan Lumpia 0 diperbolehkan jika bahan benar-benar habis.'} Foto akan diambil dari kamera saat menyimpan.</p>
+    ${['Dimsum','Ekado','Lumpia'].map(name => `<label for="stockAttendance${name}">${name} (pcs) *</label><input id="stockAttendance${name}" type="number" required min="0" max="1000000" step="1" inputmode="numeric" placeholder="Masukkan jumlah ${name}">`).join('')}
+    ${kind === 'out' ? `<div style="margin-top:14px"><h4>Pengeluaran operasional (opsional)</h4><div id="checkoutExpenseRows"></div><button type="button" class="secondary" onclick="addCheckoutExpenseRow()">+ Tambah pengeluaran</button></div>` : ''}
+    <label for="stockAttendanceNote">Catatan absensi (opsional)</label>
+    <textarea id="stockAttendanceNote" rows="2" placeholder="Catatan..."></textarea>
+    <div id="stockAttendanceError" class="error" role="alert"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button class="secondary" type="button" onclick="closeModal()">Batal</button>
+      <button id="stockAttendanceSubmit" type="button" onclick="submitAttendanceWithCounts('${kind}')">Simpan Clock ${kind === 'in' ? 'In' : 'Out'}</button>
+    </div>`;
+  document.getElementById('modalCloseBtn').style.display = 'none';
+  document.getElementById('modalOverlay').style.display = 'block';
+}
+
+function addCheckoutExpenseRow() {
+  const list=document.getElementById('checkoutExpenseRows');
+  if(!list || list.children.length>=30)return;
+  const row=document.createElement('div');row.className='checkout-expense-row';
+  row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,120px) auto;gap:6px;align-items:end;margin:8px 0';
+  row.innerHTML=`<div><label>Keterangan</label><input class="checkout-expense-description" maxlength="150" placeholder="Listrik"></div><div><label>Nominal (Rp)</label><input class="checkout-expense-amount" type="number" min="1" step="1" placeholder="10000" inputmode="numeric"></div><button type="button" class="secondary" aria-label="Hapus pengeluaran" onclick="this.closest('.checkout-expense-row').remove()">×</button>`;
+  list.appendChild(row);
+}
+async function submitAttendanceWithCounts(kind) {
+  const input = name => document.getElementById('stockAttendance' + name)?.value;
+  const raw = { dimsum: input('Dimsum'), ekado: input('Ekado'), lumpia: input('Lumpia') };
+  const error = document.getElementById('stockAttendanceError');
+  const button = document.getElementById('stockAttendanceSubmit');
+  if (Object.values(raw).some(v => v === null || String(v).trim() === '')) {
+    error.textContent = 'Jumlah Dimsum, Ekado, dan Lumpia wajib diisi.'; return;
+  }
+  const materialCounts = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, Number(value)]));
+  if (Object.values(materialCounts).some(v => !Number.isSafeInteger(v) || v < 0 || v > 1000000)) {
+    error.textContent = 'Jumlah bahan harus bilangan bulat positif atau 0.'; return;
+  }
+  if (kind === 'in' && Object.values(materialCounts).every(v => v === 0)) {
+    error.textContent = 'Jumlah ketiga bahan tidak boleh semuanya 0.'; return;
+  }
+  const expenses = [];
+  if (kind === 'out') {
+    for (const row of document.querySelectorAll('#checkoutExpenseRows .checkout-expense-row')) {
+      const description=row.querySelector('.checkout-expense-description').value.trim();
+      const amount=Number(row.querySelector('.checkout-expense-amount').value);
+      if(!description || !Number.isSafeInteger(amount) || amount<=0) {
+        error.textContent='Setiap pengeluaran harus memiliki keterangan dan nominal rupiah valid, atau hapus baris yang kosong.';return;
+      }
+      expenses.push({description,amount});
+    }
+  }
+  const video = document.getElementById('cam');
+  if (!video || !video.videoWidth || !video.videoHeight) {
+    error.textContent = 'Kamera belum siap. Periksa izin kamera terlebih dahulu.'; return;
+  }
+  button.disabled = true;
+  error.textContent = 'Mengambil foto dan GPS...';
+  try {
+    const canvas = document.getElementById('canvas');
+    const ratio = Math.min(1, 1200 / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.round(video.videoWidth * ratio); canvas.height = Math.round(video.videoHeight * ratio);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    const photo = canvas.toDataURL('image/jpeg', 0.6);
+    const note = document.getElementById('stockAttendanceNote')?.value || '';
+    const gps = await getGps();
+    if (!gps) throw new Error('Pastikan Location/GPS aktif lalu coba kembali.');
+    await api('POST', `/attendance/check-${kind}`, { lat: gps.lat, lng: gps.lng, photo, note, materialCounts, expenses });
+    if (kind === 'out') stopStaffLocation();
+    // Clock In already obtained the browser's GPS permission. Monitoring starts
+    // without another button; errors in monitoring must not undo saved attendance.
+    void syncStaffLocationForShift(kind === 'in' ? gps : null);
+    closeModal();
+    const msg = document.getElementById('absenMsg');
+    msg.style.color = 'green';
+    msg.textContent = `Clock ${kind === 'in' ? 'In' : 'Out'} berhasil disimpan beserta foto, catatan, dan jumlah bahan.`;
+  } catch (e) {
+    error.textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+async function renderJadwal() {
+  setPageTitle('Jadwal');
+  const schedule = await api('GET', '/attendance/schedule');
+  const days = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+  const first = schedule[0] || {};
+  const opening = first.opening_time || '13:00';
+  const closing = first.clock_out_time || '21:00';
+  let html = `<div style="overflow-x:auto;"><table><tr><th>Hari</th><th>Karyawan</th><th>Fokus</th><th>Opening Time</th><th>Closing Time</th></tr>`;
+  for (const s of schedule.sort((a,b)=>a.day_of_week-b.day_of_week)) {
+    html += `<tr><td>${days[s.day_of_week]}</td><td>${s.employee_name}</td><td>${s.focus}</td><td>${s.opening_time || opening}</td><td>${s.clock_out_time || closing}</td></tr>`;
+  }
+  html += '</table></div></div>';
+  document.getElementById('view').innerHTML = html;
+}
+
+async function renderProfile() {
+  setPageTitle('Profile');
+  const [mineAll, payslips] = await Promise.all([
+    api('GET', '/attendance/mine').catch(() => []),
+    api('GET', '/admin/payroll/mine').catch(() => []),
+  ]);
+
+  // Riwayat absensi hanya menampilkan bulan berjalan — otomatis "hilang dari
+  // tampilan" begitu bulan berganti, karena filter ini selalu memakai bulan saat ini.
+  const currentMonthPrefix = jakartaISODate().slice(0, 7); // YYYY-MM
+  const mine = mineAll.filter(a => a.date.startsWith(currentMonthPrefix));
+
+  let html = `<div class="card"><h3>${me.username}</h3><p class="muted">${me.role}</p></div>`;
+
+  // Attendance history metrics are displayed in minutes/hours without changing stored attendance.
+  const minutesBetweenTimes = (start, end) => {
+    if (!start || !end) return null;
+    const parse = value => {
+      const match = String(value).match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      return match ? Number(match[1]) * 60 + Number(match[2]) + (Number(match[3] || 0) >= 30 ? 1 : 0) : null;
+    };
+    const a = parse(start), b = parse(end);
+    if (a === null || b === null) return null;
+    return Math.max(0, (b < a ? b + 1440 : b) - a);
+  };
+  const formatMinutesAsHours = minutes => minutes === null ? 'Berjalan' : `${Math.floor(minutes / 60)} jam ${minutes % 60} menit`;
+  const nowJakartaTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
+  html += `<div class="card"><h3>Riwayat Absensi (Bulan Ini)</h3><div style="overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;"><table style="min-width:760px;white-space:nowrap;"><tr><th>Tanggal</th><th>In</th><th>Out</th><th>Total Jam Kerja</th><th>Terlambat (menit)</th><th>Overtime (menit)</th><th>Status</th></tr>`;
+  for (const a of mine) {
+    const endTime = a.check_out || (a.date === jakartaISODate() && a.check_in ? nowJakartaTime() : null);
+    const workMinutes = minutesBetweenTimes(a.check_in, endTime);
+    const workLabel = !a.check_in ? '-' : (a.check_out ? formatMinutesAsHours(workMinutes) : `${formatMinutesAsHours(workMinutes)} (berjalan)`);
+    html += `<tr><td>${a.date}</td><td>${a.check_in||'-'}</td><td>${a.check_out||'-'}</td><td>${workLabel}</td><td>${Math.max(0, Number(a.late_minutes)||0)}</td><td>${Math.max(0, Number(a.overtime_minutes)||0)}</td><td>${a.status||'-'}</td></tr>`;
+  }
+  if (!mine.length) html += '<tr><td colspan="7" class="muted">Belum ada absensi bulan ini.</td></tr>';
+  html += '</table></div><p class="muted" style="font-size:12px;">Geser tabel ke samping untuk melihat semua kolom. Total jam kerja dihitung dari check-in hingga check-out; Lembur mulai terhitung setelah menyelesaikan kerja 8 jam perhari.</p></div>';
+
+  html += `<div class="card"><h3>Payslip</h3>
+    <p class="muted" style="font-size:12px;">Slip gaji tersedia dalam format PDF setelah disetujui admin. Riwayat tahun sebelumnya tetap tersedia.</p>`;
+  for (const p of payslips) {
+    const period = String(p.period_start || '').slice(0,7);
+    const date = /^\d{4}-\d{2}$/.test(period) ? new Date(period+'-01T00:00:00Z') : null;
+    const label = date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'}).format(date) : 'Slip gaji';
+    const url = `/api/admin/payroll/${encodeURIComponent(p.id)}/payslip`;
+    html += `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid rgba(128,128,128,.2)">
+      <strong>${label}</strong><div style="display:flex;flex-wrap:wrap;gap:6px">
+      <a class="btn" style="text-decoration:none;display:inline-block;" href="${url}?view=inline" target="_blank" rel="noopener">Lihat PDF</a>
+      <a class="secondary btn" style="text-decoration:none;display:inline-block;" href="${url}">Unduh PDF</a></div></div>`;
+  }
+  if (!payslips.length) html += '<p class="muted">Belum ada payslip yang disetujui.</p>';
+  html += '</div>';
+
+  document.getElementById('view').innerHTML = html;
+}
+
+function stopCamIfNeeded() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+
+async function route() {
+  if (me?.role === 'STAFF' && !staffGpsGateReady) return;
+  stopCamIfNeeded();
+  const tab = (location.hash || '#home').slice(1);
+  setActiveTab(tab);
+  if (tab === 'home') await renderHome();
+  else if (tab === 'kasir') await renderKasir();
+  else if (tab === 'riwayat') await renderRiwayat();
+  else if (tab === 'absen') await renderAbsen();
+  else if (tab === 'jadwal') await renderJadwal();
+  else if (tab === 'profile') await renderProfile();
+}
+// Mandatory GPS access for STAFF. On installed Android/iOS apps, request the
+// initial geolocation permission from an explicit user gesture. A denied or
+// temporarily unavailable first fix keeps the session but not operational access.
+// After verification, revoking location access still logs Staff out.
+// Coordinates checked before Clock In are not persisted in location history.
+let staffGpsGateReady=false;
+let staffGpsGateInFlight=null;
+let staffGpsRevoked=false;
+let staffGpsLastVerifiedAt=0;
+let staffGpsPermissionWatch=null;
+let staffGpsStartupDone=false;
+function staffGpsRole() { return me?.role==='STAFF'; }
+function showStaffGpsGate(message='') {
+  const gate=document.getElementById('staffGpsGate');
+  if (gate) gate.style.display='flex';
+  const msg=document.getElementById('staffGpsGateMessage');
+  if (msg) msg.textContent=message;
+}
+function hideStaffGpsGate() {
+  const gate=document.getElementById('staffGpsGate');
+  if (gate) gate.style.display='none';
+  const btn=document.getElementById('staffGpsContinue');
+  if (btn) { btn.disabled=false; btn.textContent='Aktifkan GPS & Lanjutkan'; }
+}
+function gpsGateErrorMessage(error) {
+  if (!window.isSecureContext) return 'Akses lokasi memerlukan koneksi HTTPS. Buka aplikasi melalui domain resmi MAHADIMSUM.';
+  if (!navigator.geolocation) return 'GPS tidak tersedia pada aplikasi ini. Aktifkan Lokasi perangkat dan gunakan Safari/Chrome versi terbaru.';
+  if (error?.code===1) return 'Izin lokasi belum diberikan atau ditolak. Izinkan lokasi untuk aplikasi MAHADIMSUM di Pengaturan perangkat, lalu tekan tombol lagi.';
+  if (error?.code===2) return 'Posisi GPS belum ditemukan. Aktifkan Lokasi perangkat, pindah ke area yang memiliki sinyal, lalu coba lagi.';
+  if (error?.code===3) return 'Pengambilan posisi terlalu lama. Aktifkan Lokasi akurat, lalu coba lagi.';
+  return 'GPS belum berhasil diverifikasi. Periksa izin lokasi dan jaringan lalu coba lagi.';
+}
+async function startStaffWithGps() {
+  if (!staffGpsRole() || staffGpsRevoked || staffGpsGateInFlight) return;
+  const button=document.getElementById('staffGpsContinue');
+  if (button) { button.disabled=true; button.textContent='Memeriksa GPS…'; }
+  showStaffGpsGate('Meminta lokasi dari perangkat…');
+  try {
+    const ok=await refreshStaffGpsAccess(true);
+    if (!ok) return;
+    await finishStaffStartup();
+  } finally {
+    if (button) { button.disabled=false; button.textContent='Aktifkan GPS & Lanjutkan'; }
+  }
+}
+async function finishStaffStartup() {
+  if (staffGpsStartupDone) return;
+  staffGpsStartupDone=true;
+  await route();
+  startQrisBackgroundVerifier();
+  void syncStaffLocationForShift();
+}
+function lockStaffApp() {
+  staffGpsGateReady=false;
+  const app=document.getElementById('staffApp');
+  if (app) { app.style.visibility='hidden'; app.style.pointerEvents='none'; }
+  stopCamIfNeeded();
+}
+function unlockStaffApp() {
+  if (staffGpsRevoked) return;
+  staffGpsGateReady=true;
+  hideStaffGpsGate();
+  const app=document.getElementById('staffApp');
+  if (app) { app.style.visibility='visible'; app.style.pointerEvents=''; }
+}
+async function silentStaffGpsLogout() {
+  if (staffGpsRevoked) return;
+  staffGpsRevoked=true;
+  lockStaffApp();
+  stopStaffLocation();
+  try { await api('POST','/auth/logout'); }
+  catch (_) { /* Redirect even when logout API cannot be reached. */ }
+  finally { window.location.replace('/index.html'); }
+}
+function staffGpsPosition() {
+  return new Promise((resolve,reject)=>{
+    if (!navigator.geolocation || !window.isSecureContext) {
+      return reject({code:1,message:'Geolocation unavailable'});
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos=>resolve({lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy}),
+      reject,{enableHighAccuracy:true,maximumAge:0,timeout:12000}
+    );
+  });
+}
+async function watchStaffGpsPermission() {
+  if (!staffGpsRole() || !navigator.permissions?.query || staffGpsPermissionWatch) return;
+  try {
+    const status=await navigator.permissions.query({name:'geolocation'});
+    staffGpsPermissionWatch=status;
+    status.onchange=()=>{
+      if (status.state==='denied' || (staffGpsGateReady && status.state!=='granted'))
+        void silentStaffGpsLogout();
+    };
+  } catch (_) { /* Safari versions without Permissions API use GPS polling. */ }
+}
+async function refreshStaffGpsAccess(force=false) {
+  if (!staffGpsRole()) return true;
+  if (staffGpsRevoked) return false;
+  if (staffGpsGateInFlight) return staffGpsGateInFlight;
+  if (!force && staffGpsGateReady && Date.now()-staffGpsLastVerifiedAt<45000) return true;
+  staffGpsGateInFlight=(async()=>{
+    let coords;
+    try { coords=await staffGpsPosition(); }
+    catch (error) {
+      // Distinguish first-run PWA permission prompts and temporary GPS failures
+      // from actual revocation after a previously verified Staff session.
+      lockStaffApp();
+      if (staffGpsLastVerifiedAt > 0 && (error?.code===1 || !navigator.geolocation || !window.isSecureContext)) {
+        await silentStaffGpsLogout();
+      } else {
+        showStaffGpsGate(gpsGateErrorMessage(error));
+      }
+      return false;
+    }
+    try {
+      await api('POST','/location/staff/access',{
+        latitude:coords.lat,longitude:coords.lng,accuracy_meters:coords.accuracy
+      });
+      if (staffGpsRevoked) return false;
+      staffGpsLastVerifiedAt=Date.now();
+      unlockStaffApp();
+      void watchStaffGpsPermission();
+      return true;
+    } catch (error) {
+      // Offline/server error != permission refusal. Fail closed but preserve
+      // the session. A forbidden session/role can now be diagnosed on the PWA.
+      lockStaffApp();
+      if (error?.status===401) {
+        showStaffGpsGate('Sesi aplikasi tidak dikenali. Tekan Keluar Akun, lalu login ulang melalui ikon MAHADIMSUM yang terpasang.');
+      } else if (error?.status===403 || error?.status===400) {
+        showStaffGpsGate(`Verifikasi Staff ditolak: ${error.message}. Minta Admin memeriksa akun/izin Absensi bila masalah berlanjut.`);
+      } else {
+        showStaffGpsGate('Lokasi didapat, tetapi verifikasi server gagal. Periksa koneksi internet, lalu coba lagi.');
+      }
+      return false;
+    }
+  })().finally(()=>{staffGpsGateInFlight=null;});
+  return staffGpsGateInFlight;
+}
+// Shift-only location checks. Successful Clock In already needs GPS; these
+// location points are collected only while a shift is active.
+let staffLocationEnabled=false;
+let staffLocationShiftId=null;
+let staffLocationAttemptedShiftId=null;
+let staffLocationTimer=null;
+let staffLocationSending=false;
+let staffLocationSyncInProgress=false;
+function setStaffLocationText(message) {
+  const target=document.getElementById('staffLocationStatus');
+  if (target) target.textContent=message;
+}
+function stopStaffLocation() {
+  staffLocationEnabled=false;
+  staffLocationShiftId=null;
+  clearInterval(staffLocationTimer);
+  staffLocationTimer=null;
+}
+async function transmitStaffLocation(initialGps=null) {
+  if (!staffLocationEnabled || staffLocationSending || document.hidden) return;
+  if (!navigator.geolocation || !window.isSecureContext) {
+    stopStaffLocation();
+    if (staffGpsRole()) void silentStaffGpsLogout();
+    return;
+  }
+  staffLocationSending=true;
+  try {
+    const coordinates=initialGps || await new Promise((resolve,reject)=>{
+      navigator.geolocation.getCurrentPosition(
+        pos=>resolve({lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy}),
+        reject,{enableHighAccuracy:true,maximumAge:15000,timeout:12000});
+    });
+    const result=await api('POST','/location/staff/point',{
+      latitude:coordinates.lat,longitude:coordinates.lng,
+      accuracy_meters:coordinates.accuracy
+    });
+    const status=result.sample_zone==='UNCERTAIN'?'GPS kurang akurat':
+      result.zone==='OUTSIDE'?'Di luar radius tenant':
+      result.sample_zone==='BETWEEN'?'Di antara radius absensi dan batas keluar':
+      'Lokasi terpantau selama shift';
+    setStaffLocationText(`${status} · ${new Date().toLocaleTimeString('id-ID')}`);
+  } catch (error) {
+    if (error?.code===1 || /denied|permission denied|izin.*ditolak/i.test(error?.message||'')) {
+      stopStaffLocation();
+      if (staffGpsRole()) void silentStaffGpsLogout();
+      else setStaffLocationText('Izin lokasi ditolak.');
+    } else if (/Shift tidak aktif|Monitoring lokasi belum diaktifkan/i.test(error?.message||'')) {
+      stopStaffLocation();
+      setStaffLocationText('Pemantauan tidak aktif.');
+    } else {
+      setStaffLocationText('Pemeriksaan GPS belum berhasil. Akan dicoba kembali selama shift.');
+    }
+  } finally { staffLocationSending=false; }
+}
+function startStaffLocation(shiftId,initialGps=null) {
+  if (staffLocationEnabled && staffLocationShiftId===shiftId) return;
+  if (!navigator.geolocation || !window.isSecureContext) {
+    if (staffGpsRole()) void silentStaffGpsLogout();
+    return;
+  }
+  stopStaffLocation();
+  staffLocationEnabled=true;
+  staffLocationShiftId=shiftId;
+  staffLocationAttemptedShiftId=shiftId;
+  setStaffLocationText('Memeriksa lokasi otomatis selama shift...');
+  // Use the position that was already authorized for Clock In, when available.
+  void transmitStaffLocation(initialGps);
+  staffLocationTimer=setInterval(()=>{void transmitStaffLocation();},60000);
+}
+async function syncStaffLocationForShift(initialGps=null) {
+  if (staffGpsRole() && !staffGpsGateReady) return;
+  if (staffLocationSyncInProgress) return;
+  staffLocationSyncInProgress=true;
+  try {
+    const state=await api('GET','/location/staff/status');
+    if (!state.enabled || !state.shift_active) {
+      stopStaffLocation();
+      staffLocationAttemptedShiftId=null;
+      setStaffLocationText('Pemantauan hanya berjalan selama shift aktif.');
+      return;
+    }
+    if (staffLocationEnabled && staffLocationShiftId===state.attendance_id) return;
+    if (document.hidden) return;
+    if (staffLocationAttemptedShiftId===state.attendance_id && !initialGps) {
+      // If permission was rejected, retry only after the browser reports it
+      // has been granted, instead of repeatedly prompting the employee.
+      if (!navigator.permissions?.query) return;
+      try {
+        const permission=await navigator.permissions.query({name:'geolocation'});
+        if (permission.state!=='granted') return;
+      } catch (_) { return; }
+    }
+    startStaffLocation(state.attendance_id,initialGps);
+  } catch (_) {
+    setStaffLocationText('Status GPS belum dapat diperiksa. Periksa koneksi.');
+  } finally { staffLocationSyncInProgress=false; }
+}
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden || !me || staffGpsRevoked || !staffGpsGateReady) return;
+  // Detect revocation immediately when Safari is brought back to foreground.
+  void refreshStaffGpsAccess(true).then(ok=>{
+    if (!ok) return;
+    if (!document.getElementById('view')?.firstElementChild) void route();
+    if (staffLocationEnabled) void transmitStaffLocation();
+    else void syncStaffLocationForShift();
+  });
+});
+setInterval(()=>{
+  if (document.hidden || !me || staffGpsRevoked || !staffGpsGateReady) return;
+  void refreshStaffGpsAccess().then(ok=>{
+    if (ok) {
+      if (!document.getElementById('view')?.firstElementChild) void route();
+      if (!staffLocationEnabled) void syncStaffLocationForShift();
+    }
+  });
+},20000);
+setInterval(()=>{if (!document.hidden && staffGpsGateReady) void syncStaffLocationForShift();},120000);
+
+document.addEventListener('mahadimsum:qris-paid', () => {
+  if (location.hash === '#kasir') void refreshStaffActiveQris();
+  if (location.hash === '#riwayat') void renderRiwayat();
+});
+window.addEventListener('hashchange', route);
+
+(async () => {
+  me = await requireSession(['STAFF', 'ADMIN']);
+  if (!me) {
+    // Preserve the existing recoverable network error screen for failed /me.
+    const view=document.getElementById('view');
+    if (view && view.innerHTML.includes('Koneksi sementara')) unlockStaffApp();
+    return;
+  }
+  if (staffGpsRole()) {
+    // New Staff sessions are created ONLY after GPS is allowed at login.
+    // Old sessions without this proof must log in again through index.html.
+    lockStaffApp();
+    if (!me.gpsLoginVerified) {
+      try { await api('POST', '/auth/logout'); } catch (_) { /* redirect anyway */ }
+      window.location.replace('/index.html');
+      return;
+    }
+    if (me.gpsAccessVerified) {
+      // Reuse the fresh GPS verification from login. No second permission step.
+      staffGpsLastVerifiedAt = Date.now();
+      unlockStaffApp();
+      void watchStaffGpsPermission();
+      await finishStaffStartup();
+      return;
+    }
+    // A previously verified session may be older than the server's 120s TTL.
+    // Re-check location, fail closed, and offer a retry if GPS is unavailable.
+    const ok = await refreshStaffGpsAccess(true);
+    if (ok) await finishStaffStartup();
+    return;
+  }
+  unlockStaffApp();
+  await finishStaffStartup();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+:root {
+  --primary: #d9480f; --primary-dark: #a83b0d; --bg: #faf7f2; --card: #ffffff;
+  --text: #2b2118; --muted: #8a7b6c; --border: #ece3d8; --danger: #c0392b; --success: #2f9e44;
+}
+* { box-sizing: border-box; }
+body { margin:0; font-family: -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+html, body { height: 100%; }
+.app { max-width: 480px; margin: 0 auto; min-height: 100vh; background: var(--bg); display:flex; flex-direction:column; }
+/* Admin app fills the full browser/device viewport instead of being centered with a max-width */
+.app.wide { max-width: none; width: 100%; height: 100vh; margin: 0; }
+header.topbar { background: var(--primary); color:#fff; padding: 14px 16px; display:flex; justify-content:space-between; align-items:center; flex-shrink: 0; }
+header.topbar h1 { font-size: 18px; margin:0; }
+main { flex:1; padding: 16px; padding-bottom: 90px; }
+.card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid3 { display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.kpi { text-align:center; }
+.kpi .value { font-size: 22px; font-weight: 700; color: var(--primary-dark); }
+.kpi .label { font-size: 12px; color: var(--muted); }
+button, .btn { background: var(--primary); color: #fff; border:none; border-radius: 10px; padding: 12px 16px; font-size: 15px; cursor:pointer; }
+button.secondary { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+button.big { width:100%; padding: 18px; font-size: 17px; font-weight:600; margin-bottom: 10px; }
+button:disabled { opacity: .5; cursor:not-allowed; }
+input, select, textarea { width:100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border); font-size:15px; margin-bottom: 8px; }
+table { width:100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align:left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+.nav { position: fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--border); display:flex; max-width:480px; margin:0 auto; }
+.nav a { flex:1; text-align:center; padding: 10px 0; color: var(--muted); text-decoration:none; font-size: 12px; }
+.nav a.active { color: var(--primary); font-weight:600; }
+.tag { display:inline-block; padding:2px 8px; border-radius:20px; font-size:11px; font-weight:600; }
+.tag.low { background:#fff0e6; color:var(--danger); }
+.tag.paid { background:#eaf7ec; color:var(--success); }
+.tag.pending { background:#fff8e1; color:#a86a00; }
+.tag.void { background:#f1f1f1; color:#888; }
+.sidebar { width:220px; flex-shrink:0; background:#fff; border-right:1px solid var(--border); padding:14px; overflow-y:auto; }
+.sidebar a { display:block; padding:8px 10px; border-radius:8px; color:var(--text); text-decoration:none; font-size:14px; margin-bottom:2px; }
+.sidebar a.active, .sidebar a:hover { background: #fef1e8; color: var(--primary-dark); }
+/* Fills the remaining height below the topbar; sidebar and content scroll independently */
+.layout { display:flex; flex:1; min-height:0; }
+.content { flex:1; padding: 20px; overflow-y:auto; }
+.error { color: var(--danger); font-size: 13px; margin: 6px 0; }
+.menu-item { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border); }
+.qty-ctrl { display:flex; align-items:center; gap:8px; }
+.qty-ctrl button { padding: 4px 10px; font-size:16px; }
+.cart-row { display:flex; justify-content:space-between; font-size:14px; padding:4px 0; }
+.center { text-align:center; }
+.muted { color: var(--muted); font-size: 13px; }
+
+
+.brand { display:flex; align-items:center; gap:10px; }
+.brand-logo { width:38px; height:38px; object-fit:contain; border-radius:8px; background:#fff; }
+
+/* Admin Add On form: responsive layout that avoids squeezed controls and wide tables. */
+.addon-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:12px 0; }
+.addon-field { min-width:0; margin:8px 0; }
+.addon-field label { display:block; margin-bottom:6px; font-weight:600; }
+.addon-field input, .addon-field select { width:100%; min-width:0; box-sizing:border-box; }
+.addon-menu-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px 14px; max-height:260px; overflow:auto; padding:10px; border:1px solid var(--border,#e5e7eb); border-radius:8px; }
+.addon-menu-check { display:flex!important; align-items:flex-start; gap:8px; font-weight:400!important; min-width:0; }
+.addon-menu-check input { width:auto; margin-top:3px; flex:0 0 auto; }
+.addon-menu-check span { overflow-wrap:anywhere; }
+.addon-table-wrap { width:100%; overflow-x:auto; }
+.addon-table { min-width:760px; }
+@media (max-width:650px) { .addon-form-grid { grid-template-columns:minmax(0,1fr); } }
+
+
+/* Add On Edit modal: consistent field spacing and responsive two-column form. */
+.modal-dialog.addon-edit-dialog { width: min(720px, calc(100vw - 28px)); max-width: 720px !important; margin: 4vh auto !important; max-height: 92vh !important; overflow-y: auto; padding: 22px !important; }
+.edit-addon-form { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.edit-addon-form h3 { margin:0 0 4px; font-size:20px; }
+.edit-addon-field { min-width:0; margin:0; }
+.edit-addon-field label { display:block; margin:0 0 6px; font-weight:600; font-size:14px; }
+.edit-addon-field input, .edit-addon-field select { display:block; width:100%; min-width:0; margin:0; }
+.edit-addon-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.edit-addon-menu-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; max-height:260px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; }
+.edit-addon-menu-check { display:flex !important; align-items:flex-start; gap:8px; min-width:0; margin:0 !important; font-weight:400 !important; line-height:1.35; }
+.edit-addon-menu-check input { width:auto; flex:0 0 auto; margin:2px 0 0; }
+.edit-addon-menu-check span { min-width:0; overflow-wrap:anywhere; }
+.edit-addon-save { width:100%; margin-top:4px; }
+@media (max-width:600px) { .modal-dialog.addon-edit-dialog { width:calc(100vw - 20px); margin:10px auto !important; padding:16px !important; max-height:calc(100vh - 20px) !important; } .edit-addon-grid, .edit-addon-menu-grid { grid-template-columns:minmax(0,1fr); } }
+
+/* POS variant/add-on modal actions: aligned, equal-width buttons in admin and cashier. */
+.pos-modal-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  margin-top: 16px;
+}
+.pos-modal-actions > button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+}
+
+
+/* Keep every date-range filter on a single horizontal row. */
+.date-range-filter {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+.date-range-filter .date-range-field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.date-range-filter label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.date-range-filter input[type="date"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 9px 6px;
+  font-size: 14px;
+}
+.date-range-filter > button {
+  flex: 0 0 auto;
+  margin: 0;
+  white-space: nowrap;
+}
+
+
+/* Consistent horizontal action groups: same width, height, and alignment. */
+.button-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+.button-row > button,
+.button-row > .btn,
+.button-row > a {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.25;
+  white-space: normal;
+  text-decoration: none;
+}
+.date-range-filter > button {
+  min-height: 40px;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+
+/* Modal/popup action buttons: keep paired actions horizontal and visually equal. */
+.modal-actions,
+#dlgActions,
+#modalBody .pos-modal-actions,
+#modalBody .button-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 14px;
+}
+.modal-actions > button,
+#dlgActions > button,
+#modalBody .pos-modal-actions > button,
+#modalBody .button-row > button,
+#modalBody .button-row > .btn,
+#modalBody .modal-actions > button {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.25;
+  white-space: normal;
+}
+/* The general modal close action stays full width when it is the only footer button. */
+#modalCloseBtn { min-height: 42px; }
+@media (max-width: 420px) {
+  .modal-actions, #dlgActions, #modalBody .pos-modal-actions, #modalBody .button-row { gap: 8px; }
+  .modal-actions > button, #dlgActions > button, #modalBody .pos-modal-actions > button, #modalBody .button-row > button { padding: 10px 8px; font-size: 14px; }
+}

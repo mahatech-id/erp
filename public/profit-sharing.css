@@ -1,0 +1,91 @@
+/* Dedicated, lightweight Profit Sharing dashboard; never forces horizontal mobile scrolling. */
+.maha-profit-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.maha-profit-card{background:#fff;border:1px solid #e6ebeb;border-radius:12px;padding:16px;min-width:0;box-shadow:0 1px 4px #112c2810}
+.maha-profit-label{font-size:12px;color:#64736f;margin-bottom:8px}
+.maha-profit-number{font-weight:800;font-size:clamp(16px,2vw,23px);color:#173e32;overflow-wrap:anywhere}
+.maha-profit-owner-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.maha-profit-owner-grid .maha-profit-card h3{margin:0 0 10px}
+.maha-profit-kv{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid #eef1f0;padding:8px 0;font-size:13px}
+.maha-profit-kv>*{min-width:0;overflow-wrap:anywhere}
+.maha-profit-kv span{color:#64736f}
+.maha-profit-kv strong{text-align:right}
+.maha-profit-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.maha-profit-table{width:100%;border-collapse:collapse;font-size:12px}
+.maha-profit-table td,.maha-profit-table th{padding:9px 8px;border-bottom:1px solid #e5ebea;text-align:left;overflow-wrap:anywhere}
+.maha-profit-table th{color:#455d54}
+.maha-profit-mobile-records{display:none}
+.maha-profit-record{border-bottom:1px solid #e5ebea;padding:11px 0}
+.maha-profit-record-head{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}
+.maha-profit-help{font-size:12px;line-height:1.6;color:#5b6f68}
+.maha-profit-safe{padding:12px 14px;border-radius:9px;background:#f5f8f7;border:1px solid #e3ece7}
+@media(max-width:1000px){.maha-profit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.maha-profit-owner-grid{grid-template-columns:1fr}.maha-profit-grid{gap:8px}.maha-profit-card{padding:12px}.maha-profit-table-wrap{display:none}.maha-profit-mobile-records{display:block}.maha-profit-actions button{flex:1 1 155px}.maha-profit-number{font-size:19px}}
+
+/* Bulk Profit Sharing preview; readable on mobile without page-level horizontal scrolling. */
+.maha-profit-bulk-preview{min-width:0;max-width:100%;overflow-wrap:anywhere;background:#f7faf8;border:1px solid #d9e6df;border-radius:12px;padding:14px;margin:12px 0}
+.maha-profit-bulk-preview[hidden]{display:none}
+.maha-profit-bulk-preview h3{margin:0 0 8px;font-size:16px}
+.maha-profit-bulk-preview .maha-profit-table-wrap{overflow-x:auto;max-width:100%;width:100%;-webkit-overflow-scrolling:touch}
+.maha-profit-bulk-preview .maha-profit-table{min-width:640px}
+.maha-profit-bulk-errors{max-height:250px;overflow-y:auto;font-size:12px;color:#8a2e20}
+.maha-profit-bulk-errors p{margin:4px 0}
+@media(max-width:650px){.maha-profit-bulk-preview .maha-profit-table-wrap{display:block}.maha-profit-bulk-preview .maha-profit-actions button{width:100%}}
+
+/* Profit Sharing layout: compact overview, spacious ledger, container-aware cards. */
+.maha-profit-page{min-width:0;max-width:100%;display:grid;gap:16px;container-type:inline-size;container-name:profit-page}
+.maha-profit-page .maha-profit-header h2{margin:0 0 6px}
+.maha-profit-header p,.maha-profit-ledger>p{margin:0 0 12px;max-width:85ch}
+.maha-profit-page .maha-profit-grid{margin:0;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr}
+.maha-profit-page .maha-profit-actions{margin:0;gap:10px}
+.maha-profit-toolbar button{min-height:44px;white-space:normal}
+.maha-profit-owner-details{border:1px solid #e6ebeb;border-radius:12px;background:#fff;padding:14px 16px;min-width:0}
+.maha-profit-owner-details>summary{cursor:pointer;font-weight:650;color:#34483e}
+.maha-profit-owner-details .maha-profit-owner-grid{margin:14px 0 0}
+.maha-profit-ledger{container-type:inline-size;min-width:0;max-width:100%;padding:18px}
+.maha-profit-ledger h3{margin:0 0 8px;font-size:17px;line-height:1.45}
+.maha-profit-filters{display:grid;grid-template-columns:repeat(2,minmax(0,240px));gap:12px;margin:18px 0;align-items:end}
+.maha-profit-filters label{font-size:13px;font-weight:600;color:#455d54;margin:0;min-width:0}
+.maha-profit-filters select{display:block;width:100%;height:44px;box-sizing:border-box;margin:6px 0 0;min-width:0}
+.maha-profit-obligations{table-layout:fixed;font-size:13px;border-collapse:separate;border-spacing:0;width:100%}
+.ps-col-transaction{width:29%}.ps-col-money{width:15%}.ps-col-date{width:15%}.ps-col-action{width:11%}
+.maha-profit-obligations th,.maha-profit-obligations td{padding:15px 12px;vertical-align:top;line-height:1.55;border-bottom:1px solid #e6ebeb;overflow-wrap:normal;word-break:normal}
+.maha-profit-obligations th{background:#f4f7f6;color:#455d54;font-size:12px;font-weight:650;text-transform:none;letter-spacing:0}
+.maha-profit-obligations tbody tr:hover{background:#fafcfb}
+.maha-profit-obligations .ps-money{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.maha-profit-obligations th:nth-child(2),.maha-profit-obligations th:nth-child(3),.maha-profit-obligations th:nth-child(5){text-align:right}
+.maha-profit-obligations .ps-date{white-space:nowrap;font-variant-numeric:tabular-nums}.maha-profit-obligations .ps-action{text-align:center;padding-inline:5px}
+.ps-type{display:block;font-size:14px;overflow-wrap:anywhere}.ps-meta{color:#64736f;font-size:12px;line-height:1.5;margin-top:3px;overflow-wrap:anywhere}.ps-description{margin-top:8px;overflow-wrap:anywhere}
+.maha-profit-pay{min-height:44px;white-space:nowrap;padding:8px 12px;max-width:100%;font-size:13px}.maha-profit-paid{font-size:12px;color:#28704a;font-weight:650}
+.maha-profit-history{font-size:12px;margin-top:10px;overflow-wrap:anywhere}.maha-profit-history summary{cursor:pointer;color:#365d4d;font-weight:600}.maha-profit-history>div{margin-top:6px;padding:8px;border-left:2px solid #e3eae5;background:#f6f9f7}
+.maha-profit-mobile-records{display:none}.maha-profit-record{border:1px solid #e1e8e4;border-radius:12px;padding:15px;margin:0 0 12px;background:#fff;min-width:0}.maha-profit-record-head{gap:12px;flex-wrap:wrap;line-height:1.5;margin-bottom:6px}.maha-profit-record-head strong{min-width:0;overflow-wrap:anywhere}
+.maha-profit-payment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 4px;padding:12px;background:#f6f8f7;border-radius:9px}.maha-profit-payment-grid>div{min-width:0;overflow-wrap:anywhere}.maha-profit-payment-grid span:not(.maha-profit-paid){display:block;font-size:12px;color:#64736f}.maha-profit-payment-grid strong{display:block;margin-top:4px;font-variant-numeric:tabular-nums}.maha-profit-payment-grid>div:last-child{display:flex;justify-content:flex-end;align-items:center}.maha-profit-payment-grid .maha-profit-pay{width:100%}
+.maha-profit-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;flex-wrap:wrap}.maha-profit-pagination button{min-height:40px}.maha-profit-pagination span{text-align:center;flex:1 1 130px}
+/* Respond to available main-content width (not just viewport width). */
+@container(max-width:900px){.maha-profit-ledger .maha-profit-table-wrap{display:none}.maha-profit-ledger .maha-profit-mobile-records{display:block}}
+@media(max-width:900px){.maha-profit-ledger .maha-profit-table-wrap{display:none}.maha-profit-ledger .maha-profit-mobile-records{display:block}}
+@media(max-width:650px){.maha-profit-page{gap:12px}.maha-profit-ledger{padding:13px}.maha-profit-page .maha-profit-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.maha-profit-page .maha-profit-number{font-size:clamp(14px,4vw,19px)}.maha-profit-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.maha-profit-record{padding:12px}.maha-profit-toolbar button{flex:1 1 145px}.maha-profit-pagination span{order:-1;flex-basis:100%}.maha-profit-pagination button{flex:1}.maha-profit-bulk-preview .maha-profit-table-wrap{display:block;overflow-x:auto}}
+
+.maha-profit-obligations td .maha-profit-pay{min-height:44px;font-size:13px!important;padding:8px 12px!important}
+.maha-profit-bulk-preview{container-type:inline-size}
+.maha-profit-bulk-preview .maha-profit-table-wrap{display:block}
+@container(max-width:760px){
+ .maha-profit-bulk-preview .maha-profit-table{min-width:0;display:block}
+ .maha-profit-bulk-preview .maha-profit-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .maha-profit-bulk-preview .maha-profit-table tbody{display:grid;gap:10px}
+ .maha-profit-bulk-preview .maha-profit-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:#fff;border-radius:10px;border:1px solid #e1e8e4;padding:12px}
+ .maha-profit-bulk-preview .maha-profit-table td{display:block;border:0;padding:2px;min-width:0;overflow-wrap:anywhere}
+ .maha-profit-bulk-preview .maha-profit-table td::before{content:attr(data-label);display:block;font-size:11px;color:#64736f;margin-bottom:3px}
+ .maha-profit-bulk-preview td:last-child{grid-column:1/-1}
+}
+
+/* Exactly four KPI columns on desktop; use two on narrow content, including sidebar layouts. */
+.maha-profit-page .maha-profit-grid>.maha-profit-card{display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.maha-profit-page .maha-profit-grid .maha-profit-label{margin:0;line-height:1.45;overflow-wrap:anywhere}
+.maha-profit-page .maha-profit-grid .maha-profit-number{font-variant-numeric:tabular-nums;font-size:clamp(15px,2.1cqi,23px);line-height:1.25}
+@container profit-page (max-width:719px){
+ .maha-profit-page .maha-profit-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .maha-profit-page .maha-profit-grid>.maha-profit-card{padding:12px}
+ .maha-profit-page .maha-profit-grid .maha-profit-number{font-size:clamp(14px,4.5cqi,19px)}
+}
+
+.maha-profit-cash{min-width:0;overflow-wrap:anywhere}.maha-profit-cash .maha-profit-number{font-size:clamp(23px,3vw,32px)}.maha-profit-cash details{margin-top:8px}.maha-profit-cash summary{cursor:pointer;font-size:13px;font-weight:600}
